@@ -2,6 +2,7 @@
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 PanelControl::PanelControl(QWidget* parent) : QWidget(parent) {
@@ -110,6 +111,12 @@ void PanelControl::marcarDetenido() {
     m_btnDetener->setEnabled(false);
     m_lblEstado->setText("Estado: Detenido");
     m_lblEstado->setStyleSheet("font-weight:bold;color:#c0392b;font-size:13px;");
+}
+
+void PanelControl::reiniciarOpciones() {
+    // QSignalBlocker: la central ya está reiniciada; no hace falta reenviarle el cambio.
+    const QSignalBlocker bloqueo(m_cbPrediccion);
+    m_cbPrediccion->setChecked(false);
 }
 
 int PanelControl::estrategiaSeleccionada() const {

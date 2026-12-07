@@ -108,6 +108,7 @@ void MainWindow::configurarConexiones() {
     connect(m_panelControl, &PanelControl::reiniciarPresionado, this, [this] {
         onDetenerSimulacion();
         CentralDespacho::instancia().reiniciar();
+        m_panelControl->reiniciarOpciones();  // la central ya volvió a reubicación desactivada
         inicializarEscenario();
     });
 }
@@ -220,13 +221,14 @@ void MainWindow::actualizarVista() {
     const int pendientes = central.totalIncidentesPendientes();
     for (int i = 0; i < atendidos;  ++i) stats.registrarIncidenteAtendido();
     for (int i = 0; i < pendientes; ++i) stats.registrarIncidentePendiente();
+    for (double t : central.tiemposRespuesta()) stats.registrarTiempoRespuesta(t);
     for (const auto& u : central.getUnidades()) {
         if (!u) continue;
         EstadisticaUnidad eu;
         eu.nombre = u->getNombre();
         eu.tipo   = u->getTipoUnidad();
         eu.incidentesAtendidos = u->getIncidentesAtendidos();
-        eu.porcentajeUso = u->getTiempoOcupado();
+        eu.porcentajeUso = u->getPorcentajeUso();
         stats.agregarDatosUnidad(eu);
     }
     m_estadisticasWidget->actualizar(stats);

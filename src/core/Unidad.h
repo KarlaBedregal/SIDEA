@@ -30,6 +30,9 @@ public:
     std::string getEstadoNombre() const;
     int getIncidentesAtendidos() const;
     double getTiempoOcupado() const;
+    // % de ticks en que la unidad estuvo ocupada (EnRuta/Atendiendo/Regresando).
+    // Se mide en ticks (tiempo lógico): no depende de la velocidad ni de las pausas.
+    double getPorcentajeUso() const;
     bool puedeAtender(const Incidente& inc) const;
 
     void setRuta(std::vector<int> ruta);
@@ -51,6 +54,8 @@ private:
     bool m_reubicando = false;
     std::size_t m_indiceRuta = 0;
     int m_ticksAtencionRestantes = 0;
+    long m_ticksTotales = 0;
+    long m_ticksOcupados = 0;
     std::chrono::steady_clock::time_point m_inicioOcupacion;
     std::unique_ptr<const MapaArequipa> m_mapa;
 

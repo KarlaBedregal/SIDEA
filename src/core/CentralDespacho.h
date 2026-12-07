@@ -57,6 +57,8 @@ public:
     std::vector<RegistroHistorial> getHistorialIncidentes() const;
     std::vector<PrediccionZona> zonasDeMayorRiesgo(int cantidad, int horaActual) const;
     std::vector<ResumenComparacion> comparacionPrediccion() const;
+    // Segundos hasta la llegada de cada incidente que ya fue alcanzado por una unidad.
+    std::vector<double> tiemposRespuesta() const;
     int totalIncidentesPendientes() const;
     int totalIncidentesAtendidos() const;
     bool reubicacionPreventiva() const;

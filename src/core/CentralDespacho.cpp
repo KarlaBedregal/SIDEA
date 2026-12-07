@@ -315,6 +315,16 @@ std::vector<ResumenComparacion> CentralDespacho::comparacionPrediccion() const {
     return resultado;
 }
 
+std::vector<double> CentralDespacho::tiemposRespuesta() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    std::vector<double> tiempos;
+    for (const auto& registro : m_registros) {
+        const double t = registro.incidente->tiempoRespuesta();
+        if (t >= 0.0) tiempos.push_back(t);  // -1 = la unidad aún no llega
+    }
+    return tiempos;
+}
+
 std::vector<std::shared_ptr<Unidad>> CentralDespacho::getUnidades() const {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_unidades;

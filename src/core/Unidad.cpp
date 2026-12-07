@@ -37,6 +37,8 @@ void Unidad::tick() {
     {
         std::lock_guard<std::recursive_mutex> lock(m_mutex);
         const bool estabaLibre = estaLibre();
+        ++m_ticksTotales;
+        if (!estabaLibre) ++m_ticksOcupados;  // reubicación preventiva cuenta como libre
         m_enTick = true;
         try {
             if (m_estado) m_estado->manejar(*this);
@@ -76,6 +78,11 @@ int Unidad::getIncidentesAtendidos() const {
 double Unidad::getTiempoOcupado() const {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return m_tiempoOcupado;
+}
+
+double Unidad::getPorcentajeUso() const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    return m_ticksTotales ? 100.0 * static_cast<double>(m_ticksOcupados) / m_ticksTotales : 0.0;
 }
 
 bool Unidad::estaLibre() const {

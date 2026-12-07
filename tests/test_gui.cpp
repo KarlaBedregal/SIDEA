@@ -84,6 +84,7 @@ TEST(MainWindowGuiTest, InicioPausaReanudacionToggleYReinicio) {
         EXPECT_TRUE(iniciar->isEnabled());
         window.findChild<QPushButton*>("nuevoEscenario")->click();
         EXPECT_FALSE(central.reubicacionPreventiva());
+        EXPECT_FALSE(prediccion->isChecked());  // la casilla refleja el estado real de la central
         EXPECT_TRUE(central.getIncidentesActivos().empty());
         EXPECT_TRUE(central.comparacionPrediccion().empty());
     }

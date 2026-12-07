@@ -134,6 +134,21 @@ TEST_F(ReubicacionTest, HistorialRegistraCadaIncidenteUnaSolaVez) {
     EXPECT_EQ(central.getHistorialIncidentes().size(), 1u);
 }
 
+TEST_F(ReubicacionTest, TiemposRespuestaSoloIncluyeIncidentesConLlegada) {
+    auto unidad = std::make_shared<Ambulancia>(1, "AMB", 0);
+    central.registrarUnidad(unidad);
+    auto inc = incidente(1, 3);
+    central.recibirIncidente(inc);
+    central.recibirIncidente(incidente(2, 5, TipoIncidente::ROBO));  // nadie puede atenderlo
+    central.procesarCola();
+    EXPECT_TRUE(central.tiemposRespuesta().empty());  // aún en camino
+    for (int i = 0; i < 30 && !unidad->estaLibre(); ++i) unidad->tick();
+    const auto tiempos = central.tiemposRespuesta();
+    ASSERT_EQ(tiempos.size(), 1u);  // el robo sin unidad no cuenta
+    EXPECT_DOUBLE_EQ(tiempos[0], inc->tiempoRespuesta());
+    EXPECT_GE(tiempos[0], 0.0);
+}
+
 TEST_F(ReubicacionTest, NoApilaLaFlotaMaximoUnaUnidadPorTipoEnCadaZona) {
     std::vector<std::shared_ptr<Ambulancia>> ambulancias;
     for (int base : {0, 4, 9}) {

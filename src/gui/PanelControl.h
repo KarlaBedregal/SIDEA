@@ -18,6 +18,8 @@ public:
     void marcarIniciado();
     void marcarPausado();
     void marcarDetenido();
+    // Devuelve las opciones al estado de un escenario nuevo (sin emitir señales).
+    void reiniciarOpciones();
 
 signals:
     void iniciarPresionado();
