@@ -1,5 +1,6 @@
 // Reloj simulado, patrón de demanda por franja y predicción que lo redescubre desde el historial.
 #include <gtest/gtest.h>
+#include "core/Ambulancia.h"
 #include "core/CentralDespacho.h"
 #include "core/Incidente.h"
 #include "graph/MapaArequipa.h"
@@ -55,6 +56,28 @@ TEST(RelojSimuladoTest, ElGeneradorAvanzaElRelojTresTicksPorIncidente) {
         EXPECT_GE(r.hora, 6);
         EXPECT_LE(r.hora, 9);
     }
+    central.reiniciar();
+}
+
+TEST(RelojSimuladoTest, ElTiempoDeRespuestaSeMideEnTicksYLaPausaNoCuenta) {
+    auto& central = CentralDespacho::instancia();
+    central.reiniciar();
+    auto amb = std::make_shared<Ambulancia>(1, "AMB", 10);  // Sachaca → Centro: varios tramos
+    central.registrarUnidad(amb);
+    central.avanzarReloj(40);  // el reloj no empieza en 0: se mide la diferencia
+    auto inc = std::make_shared<Incidente>(1, TipoIncidente::URGENCIA_MEDICA, 0, PrioridadIncidente::ALTA);
+    central.recibirIncidente(inc);
+    central.procesarCola();
+    // "Pausa": pasa tiempo real sin ticks; no debe sumar nada.
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    int ticks = 0;
+    while (inc->tiempoRespuesta() < 0 && ticks < 100) {
+        central.avanzarReloj(1);
+        amb->tick();
+        ++ticks;
+    }
+    ASSERT_GE(inc->tiempoRespuesta(), 0.0);
+    EXPECT_DOUBLE_EQ(inc->tiempoRespuesta(), ticks);
     central.reiniciar();
 }
 

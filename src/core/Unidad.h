@@ -33,7 +33,8 @@ public:
     // % de ticks en que la unidad estuvo ocupada (EnRuta/Atendiendo/Regresando).
     // Se mide en ticks (tiempo lógico): no depende de la velocidad ni de las pausas.
     double getPorcentajeUso() const;
-    bool puedeAtender(const Incidente& inc) const;
+    // Cada tipo de unidad declara qué incidentes atiende (polimorfismo, sin comparar textos).
+    virtual bool puedeAtender(const Incidente& inc) const = 0;
 
     void setRuta(std::vector<int> ruta);
     // Reserva la unidad; false si está ocupada o el incidente/ruta no es válido.
@@ -57,7 +58,7 @@ private:
     long m_ticksTotales = 0;
     long m_ticksOcupados = 0;
     std::chrono::steady_clock::time_point m_inicioOcupacion;
-    std::unique_ptr<const MapaArequipa> m_mapa;
+    const MapaArequipa* m_mapa;  // MapaArequipa::compartido()
 
 protected:
     int m_id;

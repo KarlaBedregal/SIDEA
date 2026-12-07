@@ -50,10 +50,9 @@ TEST(CentralPausaTest, PausarCongelaUnidadesYReanudarLasContinua) {
 }
 
 TEST(SimuladorThreadTest, ArrancarDetener) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
 
-    SimuladorThread sim(amb, mapa, 50);
+    SimuladorThread sim(amb, 50);
     sim.iniciar();
     EXPECT_TRUE(sim.estaActivo());
 
@@ -63,14 +62,13 @@ TEST(SimuladorThreadTest, ArrancarDetener) {
 }
 
 TEST(SimuladorThreadTest, TresHilosConcurrentes) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
     auto bom = std::make_shared<Bombero>(2, "BOM-01", 1);
     auto ser = std::make_shared<Serenazgo>(3, "SER-01", 2);
 
-    SimuladorThread s1(amb, mapa, 50);
-    SimuladorThread s2(bom, mapa, 50);
-    SimuladorThread s3(ser, mapa, 50);
+    SimuladorThread s1(amb, 50);
+    SimuladorThread s2(bom, 50);
+    SimuladorThread s3(ser, 50);
 
     s1.iniciar(); s2.iniciar(); s3.iniciar();
 
@@ -88,18 +86,16 @@ TEST(SimuladorThreadTest, TresHilosConcurrentes) {
 }
 
 TEST(SimuladorThreadTest, DetenerSinIniciar) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
-    SimuladorThread sim(amb, mapa, 100);
+    SimuladorThread sim(amb, 100);
     EXPECT_NO_THROW(sim.detener());
     EXPECT_FALSE(sim.estaActivo());
 }
 
 TEST(SimuladorThreadTest, AccesoConcurrenteAUnidad) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
 
-    SimuladorThread sim(amb, mapa, 20);
+    SimuladorThread sim(amb, 20);
     sim.iniciar();
 
     // Leer desde el hilo principal mientras el worker llama tick() en loop

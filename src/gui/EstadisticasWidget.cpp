@@ -121,7 +121,7 @@ void EstadisticasWidget::resizeEvent(QResizeEvent* event) {
 
 void EstadisticasWidget::actualizar(const Estadisticas& stats) {
     m_lblTiempoPromedio->setText(
-        tr("%1 s").arg(stats.tiempoPromedioRespuesta(), 0, 'f', 1));
+        tr("%1 ticks").arg(stats.tiempoPromedioRespuesta(), 0, 'f', 1));
 
     const auto& unidades = stats.datosUnidades();
     m_tablaUnidades->setRowCount(static_cast<int>(unidades.size()));

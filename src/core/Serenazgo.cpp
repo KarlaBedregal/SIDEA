@@ -11,3 +11,7 @@ void Serenazgo::atenderIncidente(const Incidente& inc) {
 }
 
 std::string Serenazgo::getTipoUnidad() const { return "Serenazgo"; }
+
+bool Serenazgo::puedeAtender(const Incidente& inc) const {
+    return inc.getTipo() == TipoIncidente::ROBO;
+}

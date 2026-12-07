@@ -23,7 +23,7 @@ struct ResumenComparacion {
     int asignados = 0;
     int atendidos = 0;
     int llegadas = 0;
-    double respuestaMediaSegundos = 0.0;
+    double respuestaMediaTicks = 0.0;
 };
 
 class CentralDespacho : public IObservable {
@@ -51,6 +51,7 @@ public:
     static constexpr int HORA_INICIAL = 6;
     void avanzarReloj(int ticks);
     int horaSimulada() const;
+    long ticksSimulados() const;
     void setTickMs(int ms);
     void notificarUnidadLibre();
     void registrarIncidenteAtendido(const Incidente& incidente);
@@ -87,7 +88,6 @@ private:
     std::vector<RegistroDespacho> m_registros;
     HistorialIncidentes m_historial;
     std::unique_ptr<EstrategiaDespacho> m_estrategia;
-    std::unique_ptr<MapaArequipa> m_mapa;
     std::vector<std::unique_ptr<SimuladorThread>> m_hilos;
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;

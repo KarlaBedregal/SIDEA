@@ -22,7 +22,7 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
 5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
 6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona.
-7. El panel de estadísticas muestra el tiempo promedio de respuesta, los incidentes atendidos y pendientes y, por unidad, los atendidos y el **% de uso** (porcentaje de ticks en que estuvo ocupada). **Exportar resumen** guarda esos datos en un `.txt`. La comparación entre estrategias se obtiene con `SIDEA_comparar` (ver más abajo).
+7. El panel de estadísticas muestra el tiempo promedio de respuesta **en ticks** (desde que la central recibe el incidente hasta que llega la unidad; no depende de la velocidad y la pausa no cuenta), los incidentes atendidos y pendientes y, por unidad, los atendidos y el **% de uso** (porcentaje de ticks en que estuvo ocupada). **Exportar resumen** guarda esos datos en un `.txt`. La comparación entre estrategias se obtiene con `SIDEA_comparar` (ver más abajo).
 
 ---
 
@@ -59,7 +59,7 @@ En Windows: `$env:QT_QPA_PLATFORM="offscreen"; .\build\SIDEA_capturas.exe docs\c
 | Estrategia | Criterio de selección |
 |---|---|
 | Más cercana | Unidad libre con menor distancia Dijkstra al incidente |
-| Prioridad | Unidad del tipo preferido para ese incidente (Ambulancia→médico, Bombero→incendio/accidente, Serenazgo→robo) |
+| Prioridad | Según la prioridad del incidente: alta/crítica → la unidad más cercana; baja/media → la menos usada (empate: la más cercana) |
 | Balance de carga | Unidad libre con menos incidentes atendidos acumulados |
 
 Resultados del escenario reproducible (24 incidentes, 8 unidades, demanda concentrada en Cerro Colorado):
@@ -68,13 +68,25 @@ Resultados del escenario reproducible (24 incidentes, 8 unidades, demanda concen
 |---|---|---:|---:|
 | Más cercana | No | 24/24 | 2.250 |
 | Más cercana | Sí | 24/24 | 2.000 |
-| Prioridad | No | 24/24 | 3.250 |
-| Prioridad | Sí | 24/24 | 2.542 |
+| Prioridad | No | 24/24 | 2.750 |
+| Prioridad | Sí | 24/24 | 2.000 |
 | Balance de carga | No | 24/24 | 3.083 |
 | Balance de carga | Sí | 24/24 | 2.042 |
 
 ```bash
 ./build/SIDEA_comparar > docs/comparacion_prediccion.csv
+```
+
+**Escenario por franjas** (`--franjas`): 3 días simulados con el mismo patrón de demanda de la app (80 incidentes por día), reloj simulado y tiempo de respuesta en ticks. Se mide la respuesta media de los días 2 y 3 (el primer día el modelo aprende) y se promedian **20 semillas** distintas, porque con una sola el ruido puede invertir el resultado:
+
+| Estrategia | Sin predicción | Con predicción | Diferencia | Mejora en |
+|---|---:|---:|---:|---:|
+| Más cercana | 2.958 | 2.683 | −0.275 (−9 %) | 18/20 |
+| Prioridad | 3.229 | 3.018 | −0.211 (−7 %) | 16/20 |
+| Balance de carga | 3.443 | 3.251 | −0.192 (−6 %) | 13/20 |
+
+```bash
+./build/SIDEA_comparar --franjas > docs/comparacion_franjas.csv
 ```
 
 ---
@@ -176,7 +188,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 
 En PowerShell: `$env:QT_QPA_PLATFORM="offscreen"; ctest --test-dir build --output-on-failure`.
 
-83 tests: 78 de lógica (core, estrategias, threading, predicción horaria, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 79 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
+87 tests: 82 de lógica (core, estrategias, threading, predicción horaria, reloj, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 83 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
 
 ---
 

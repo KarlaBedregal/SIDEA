@@ -14,7 +14,7 @@ state Libre {
 }
 Libre --> EnRuta : incidente reservado + siguiente tick\nEstadoLibre prepara ruta Dijkstra
 EnRuta --> EnRuta : tick: avanzar un nodo
-EnRuta --> Atendiendo : llega al incidente\nmarcarLlegada() y guardar tiempo de respuesta
+EnRuta --> Atendiendo : llega al incidente\nmarcarLlegada(tick): respuesta en ticks
 Atendiendo --> Atendiendo : consumir ticks de atención
 Atendiendo --> Regresando : transcurren 5 - prioridad ticks\natenderIncidente(), marcarAtendido()\npreparar ruta a base
 Regresando --> Regresando : tick: avanzar un nodo a base

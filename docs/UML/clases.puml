@@ -43,15 +43,24 @@ package "core" {
     - avanzarEnRuta() : bool
     {abstract} + atenderIncidente(inc)
     {abstract} + getTipoUnidad() : string
+    {abstract} + puedeAtender(inc) : bool
   }
-  class Ambulancia
-  class Bombero
-  class Serenazgo
+  class Ambulancia {
+    + puedeAtender(inc) : bool
+  }
+  class Bombero {
+    + puedeAtender(inc) : bool
+  }
+  class Serenazgo {
+    + puedeAtender(inc) : bool
+  }
   class Incidente {
     - m_atendido : atomic<bool>
+    - m_tickRecepcion : atomic<long>
     - m_tiempoRespuesta : atomic<double>
     + getNodoUbicacion() : int
-    + marcarLlegada()
+    + marcarRecepcion(tick)
+    + marcarLlegada(tick)
     + tiempoRespuesta() : double
     + marcarAtendido()
   }
@@ -68,6 +77,7 @@ package "core" {
     + iniciar()
     + avanzarReloj(ticks)
     + horaSimulada() : int
+    + ticksSimulados() : long
     + pausar()
     + reanudar()
     + detener()
@@ -119,7 +129,10 @@ package "strategies" {
     {abstract} + nombre() : string
   }
   class EstrategiaMasCercana
-  class EstrategiaPrioridad
+  class EstrategiaPrioridad {
+    - m_mapa : const MapaArequipa&
+    + seleccionar(unidades, inc)
+  }
   class EstrategiaBalanceCarga
 }
 package "graph" {
@@ -137,6 +150,7 @@ package "graph" {
   class DatosVia <<struct>>
   class PosicionNodo <<struct>>
   class MapaArequipa {
+    {static} + compartido() : const MapaArequipa&
     {static} + proyectar(lat, lon) : PosicionNodo
     + grafo() : const Grafo<DatosVia>&
     + posicion(nodo) : PosicionNodo
@@ -295,6 +309,8 @@ Grafo *-- Arista
 Arista ..> DatosVia
 Dijkstra ..> Grafo
 Dijkstra ..> ResultadoDijkstra
+Dijkstra ..> ColaPrioridad : min-heap
+EstrategiaPrioridad ..> Dijkstra
 IObservable <|-- CentralDespacho
 IObservable o-- IObserver
 IObserver <|.. MainWindowObserver
@@ -321,7 +337,7 @@ MapaWidget ..> PrediccionZona : setZonasRiesgo
 EstadisticasWidget ..> Estadisticas
 Estadisticas *-- EstadisticaUnidad
 note bottom of ColaPrioridad
-  TAD independiente. Dijkstra usa std::priority_queue;
+  Min-heap propio: lo usa Dijkstra;
   la central ordena su vector de pendientes con stable_sort.
 end note
 @enduml

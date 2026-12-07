@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
     bool correcto = true;
     const auto avanzar = [&](int pasos) {
         for (int paso = 0; paso < pasos; ++paso) {
+            central.avanzarReloj(1);  // mismo reloj que usa el generador en la app
             central.procesarCola();
             for (const auto& unidad : central.getUnidades()) unidad->tick();
         }

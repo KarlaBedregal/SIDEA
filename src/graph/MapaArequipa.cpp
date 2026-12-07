@@ -19,6 +19,11 @@ std::string MapaArequipa::nombreZona(int nodo) const {
 // Web Mercator (la proyección de las teselas de OpenStreetMap). Se centra en Arequipa y se
 // escala a unidades cómodas; MapaWidget usa esta MISMA función para ubicar la imagen de fondo,
 // por eso nodos y mapa coinciden al píxel.
+const MapaArequipa& MapaArequipa::compartido() {
+    static const MapaArequipa mapa;
+    return mapa;
+}
+
 PosicionNodo MapaArequipa::proyectar(double lat, double lon) {
     constexpr double PI = 3.14159265358979323846;
     constexpr double LAT_REF = -16.40, LON_REF = -71.54, ESCALA = 100000.0;

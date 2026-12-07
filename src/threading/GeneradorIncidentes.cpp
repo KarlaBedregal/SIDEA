@@ -12,8 +12,7 @@ GeneradorIncidentes::GeneradorIncidentes(CentralDespacho& central, int intervalo
       m_limiteIncidentes(limiteIncidentes) {
     if (intervaloMs <= 0 || nodoMax < 0 || limiteIncidentes < 0)
         throw std::invalid_argument("Parámetros no válidos para el generador");
-    static const MapaArequipa mapa;
-    m_nodoMax = std::min(nodoMax, mapa.totalNodos() - 1);
+    m_nodoMax = std::min(nodoMax, MapaArequipa::compartido().totalNodos() - 1);
 }
 
 GeneradorIncidentes::~GeneradorIncidentes() { detener(); }
@@ -60,23 +59,28 @@ bool GeneradorIncidentes::estaPausado() const { return m_pausado; }
 int GeneradorIncidentes::totalGenerados() const { return m_contadorId.load(); }
 
 void GeneradorIncidentes::bucleGeneracion() {
+    // El generador es el reloj de la ciudad: espera un tick (intervalo / TICKS_POR_INCIDENTE),
+    // avanza el reloj simulado en 1 y, cada TICKS_POR_INCIDENTE ticks, crea un incidente.
+    const auto duracionTick = std::chrono::milliseconds(m_intervaloMs / TICKS_POR_INCIDENTE);
+    int ticksDesdeUltimo = 0;
     std::unique_lock<std::mutex> lock(m_mutex);
     while (m_activo) {
         if (m_limiteIncidentes > 0 && m_contadorId.load() >= m_limiteIncidentes)
             break;
         m_cv.wait(lock, [this]() { return !m_activo || !m_pausado; });
         if (!m_activo) break;
-        if (m_cv.wait_for(lock, std::chrono::milliseconds(m_intervaloMs),
-                          [this]() { return !m_activo || m_pausado; })) {
+        if (m_cv.wait_for(lock, duracionTick, [this]() { return !m_activo || m_pausado; })) {
             continue;
         }
         if (!m_activo || m_pausado) continue;
-        // El generador es el reloj de la ciudad: avanza la hora y crea el incidente según
-        // el patrón de demanda de esa hora (zonas calientes por franja).
-        m_central.avanzarReloj(TICKS_POR_INCIDENTE);
-        auto inc = PatronDemanda::generar(m_contadorId++, m_central.horaSimulada(), m_nodoMax, m_rng);
         lock.unlock();
-        m_central.recibirIncidente(inc);
+        m_central.avanzarReloj(1);
+        if (++ticksDesdeUltimo == TICKS_POR_INCIDENTE) {
+            ticksDesdeUltimo = 0;
+            // Incidente según el patrón de demanda de la hora simulada (zonas calientes por franja).
+            m_central.recibirIncidente(
+                PatronDemanda::generar(m_contadorId++, m_central.horaSimulada(), m_nodoMax, m_rng));
+        }
         lock.lock();
         if (m_limiteIncidentes > 0 && m_contadorId.load() >= m_limiteIncidentes)
             m_activo = false;

@@ -16,7 +16,11 @@ public:
     PrioridadIncidente getPrioridad() const;
     bool estaAtendido() const;
     void marcarAtendido();
-    void marcarLlegada();
+    // Tiempo de respuesta en TICKS del reloj simulado (CentralDespacho::ticksSimulados):
+    // la central marca la recepción y la unidad la llegada. No depende de la velocidad
+    // elegida ni cuenta el tiempo en pausa. -1 mientras ninguna unidad haya llegado.
+    void marcarRecepcion(long tick);
+    void marcarLlegada(long tick);
     double tiempoRespuesta() const;
     std::string tipoToString() const;
     std::string prioridadToString() const;
@@ -27,6 +31,6 @@ private:
     int m_nodoUbicacion;
     PrioridadIncidente m_prioridad;
     std::atomic<bool> m_atendido{false};
-    std::chrono::steady_clock::time_point m_creado = std::chrono::steady_clock::now();
+    std::atomic<long> m_tickRecepcion{-1};
     std::atomic<double> m_tiempoRespuesta{-1.0};
 };

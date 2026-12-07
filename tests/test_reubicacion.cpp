@@ -113,7 +113,7 @@ TEST_F(ReubicacionTest, ReubicaAlLiberarseYRegistraComparacionPorModoDeAsignacio
         EXPECT_EQ(fila.asignados, 1);
         EXPECT_EQ(fila.llegadas, 1);
         EXPECT_EQ(fila.atendidos, 1);
-        EXPECT_GE(fila.respuestaMediaSegundos, 0.0);
+        EXPECT_GE(fila.respuestaMediaTicks, 0.0);
     }
     central.reiniciar();
     EXPECT_FALSE(central.reubicacionPreventiva());

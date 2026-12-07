@@ -20,7 +20,7 @@ std::vector<int> rutaEntre(const MapaArequipa& mapa, int origen, int destino) {
 Unidad::~Unidad() = default;
 
 Unidad::Unidad(int id, std::string nombre, int nodoBase)
-    : m_mapa(std::make_unique<MapaArequipa>()),
+    : m_mapa(&MapaArequipa::compartido()),
       m_id(id), m_nombre(std::move(nombre)), m_nodoBase(nodoBase), m_nodoActual(nodoBase),
       m_estado(std::make_unique<EstadoLibre>()) {}
 
@@ -130,17 +130,6 @@ void Unidad::cancelarReubicacion() {
     m_reubicando = false;
     m_ruta.clear();
     m_indiceRuta = 0;
-}
-
-bool Unidad::puedeAtender(const Incidente& inc) const {
-    const auto tipo = getTipoUnidad();
-    switch (inc.getTipo()) {
-        case TipoIncidente::URGENCIA_MEDICA: return tipo == "Ambulancia";
-        case TipoIncidente::INCENDIO:
-        case TipoIncidente::ACCIDENTE: return tipo == "Bombero";
-        case TipoIncidente::ROBO: return tipo == "Serenazgo";
-    }
-    return false;
 }
 
 bool Unidad::prepararRuta(int destino) {

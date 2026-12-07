@@ -50,7 +50,7 @@ loop cada tick de simulación (hasta volver a base)
   else EnRuta
     U -> U : avanzarEnRuta()
     opt llegada
-      U -> U : inc.marcarLlegada(), iniciar atención\nEstadoAtendiendo
+      U -> U : inc.marcarLlegada(tick simulado), iniciar atención\nEstadoAtendiendo
     end
   else Atendiendo
     U -> U : consumir ticks, atender y marcarAtendido()

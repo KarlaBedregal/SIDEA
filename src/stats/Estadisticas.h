@@ -12,7 +12,7 @@ struct EstadisticaUnidad {
 
 class Estadisticas {
 public:
-    void registrarTiempoRespuesta(double segundos);
+    void registrarTiempoRespuesta(double ticks);  // ticks del reloj simulado
     void registrarIncidenteAtendido();
     void registrarIncidentePendiente();
     void agregarDatosUnidad(EstadisticaUnidad datos);
