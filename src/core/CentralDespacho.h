@@ -57,13 +57,18 @@ public:
     void notificarUnidadLibre(const std::string& detalle = {});
     void registrarIncidenteAtendido(const Incidente& incidente, const std::string& unidad = {});
     void setReubicacionPreventiva(bool activa);
-    void reiniciar();
+    // Vuelve al estado inicial. conservarHistorial = true mantiene lo aprendido por la
+    // predicción ("Nuevo escenario" en la app); los tests usan el reinicio completo.
+    void reiniciar(bool conservarHistorial = false);
     void reubicarUnidades();
 
     std::vector<std::shared_ptr<Unidad>> getUnidades() const;
     std::vector<std::shared_ptr<Incidente>> getIncidentesPendientes() const;
     std::vector<std::shared_ptr<Incidente>> getIncidentesActivos() const;
     std::vector<RegistroHistorial> getHistorialIncidentes() const;
+    // Persistencia del historial entre sesiones (Fase B5): mismo formato que exportarCSV.
+    std::size_t cargarHistorial(const std::string& ruta);
+    void guardarHistorial(const std::string& ruta) const;
     std::vector<PrediccionZona> zonasDeMayorRiesgo(int cantidad, int horaActual) const;
     std::vector<ResumenComparacion> comparacionPrediccion() const;
     // Segundos hasta la llegada de cada incidente que ya fue alcanzado por una unidad.

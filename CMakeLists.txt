@@ -18,6 +18,7 @@ set(SIDEA_LIB_SOURCES
     src/core/CentralDespacho.cpp
     src/core/IncidenteFactory.cpp
     src/core/UnidadFactory.cpp
+    src/core/ConfiguracionEscenario.cpp
     src/core/states/EstadoLibre.cpp
     src/core/states/EstadoEnRuta.cpp
     src/core/states/EstadoAtendiendo.cpp
@@ -35,6 +36,7 @@ set(SIDEA_LIB_SOURCES
     src/gui/PanelControl.cpp
     src/gui/EstadisticasWidget.cpp
     src/gui/LogPanel.cpp
+    src/gui/DialogoEscenario.cpp
     src/stats/Estadisticas.cpp
     src/prediction/HistorialIncidentes.cpp
     src/prediction/ModeloPrediccion.cpp

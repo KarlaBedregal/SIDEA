@@ -23,8 +23,11 @@ std::array<PatronDemanda::ZonaCaliente, 2> PatronDemanda::zonasCalientes(int hor
     return ZONAS[franja(hora)];
 }
 
-std::shared_ptr<Incidente> PatronDemanda::generar(int id, int hora, int nodoMax, std::mt19937& rng) {
+std::shared_ptr<Incidente> PatronDemanda::generar(int id, int hora, int nodoMax, std::mt19937& rng,
+                                                  double probZonaCaliente) {
     if (nodoMax < 0) throw std::invalid_argument("El nodo maximo no puede ser negativo");
+    if (probZonaCaliente < 0.0 || probZonaCaliente > 1.0)
+        throw std::invalid_argument("La probabilidad de zona caliente debe estar en [0, 1]");
     std::uniform_real_distribution<double> azar(0.0, 1.0);
     std::uniform_int_distribution<int> distNodo(0, nodoMax);
     std::uniform_int_distribution<int> distTipo(0, 3);
@@ -35,7 +38,7 @@ std::shared_ptr<Incidente> PatronDemanda::generar(int id, int hora, int nodoMax,
     auto tipo = static_cast<TipoIncidente>(distTipo(rng));
     const auto zona = zonasCalientes(hora)[distZona(rng)];
     // Si el mapa es más chico que la zona caliente, se queda el distrito al azar.
-    if (azar(rng) < PROB_ZONA_CALIENTE && zona.nodo <= nodoMax) {
+    if (azar(rng) < probZonaCaliente && zona.nodo <= nodoMax) {
         nodo = zona.nodo;
         if (azar(rng) < PROB_TIPO_TIPICO) tipo = zona.tipo;
     }

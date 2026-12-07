@@ -3,11 +3,14 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QFontDatabase>
+#include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QTabWidget>
 #include <QTimer>
 #include <QWheelEvent>
 #include "gui/MainWindow.h"
+#include "gui/DialogoEscenario.h"
 #include "gui/MapaWidget.h"
 #include "core/CentralDespacho.h"
 #include "core/Incidente.h"
@@ -17,6 +20,7 @@
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    MainWindow::setPersistenciaHistorial(false);  // capturas reproducibles: sin historial previo
     app.setStyle("Fusion");
     // En offscreen puede no estar disponible la fuente del escritorio.
     // Se permite una fuente local explícita para exportar texto legible.
@@ -109,6 +113,31 @@ int main(int argc, char** argv) {
             window.findChild<QTabWidget*>()->setCurrentIndex(1);
             QTimer::singleShot(300, [&] {
                 correcto &= window.grab().save(destino + "/respuesta.png");
+                // Entrada personalizable: menú del clic derecho sobre Yura (un QMenu es una ventana
+                // emergente aparte; se compone sobre la captura en la posición donde se abriría).
+                QImage conMenu = window.grab().toImage();
+                // Se busca de nuevo: el `mapa` del lambda externo ya no existe cuando corre este.
+                auto* mapa = window.findChild<MapaWidget*>();
+                auto menu = mapa->crearMenuIncidente(17);
+                menu->adjustSize();
+                QMenu* sub = nullptr;
+                for (auto* a : menu->actions()) if (a->menu() && a->text() == "Incendio") sub = a->menu();
+                QPainter p(&conMenu);
+                const QPoint pos = mapa->mapTo(&window, mapa->pixelDeNodo(17).toPoint()) + QPoint(6, 6);
+                p.drawPixmap(pos, menu->grab());
+                if (sub) {
+                    sub->adjustSize();
+                    p.drawPixmap(pos + QPoint(menu->width() - 2, menu->actionGeometry(menu->actions()[2]).top()),
+                                 sub->grab());
+                }
+                p.end();
+                correcto &= conMenu.save(destino + "/menu_incidente.png");
+                ConfiguracionEscenario config;
+                config.ambulancias = 5;
+                config.demanda.semilla = 2026;
+                DialogoEscenario dialogo(config);
+                dialogo.adjustSize();
+                correcto &= dialogo.grab().save(destino + "/configurar.png");
                 app.exit(correcto ? 0 : 1);
             });
         });

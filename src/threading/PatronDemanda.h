@@ -1,5 +1,7 @@
 #pragma once
 #include <array>
+#include <cstdint>
+#include <optional>
 #include <memory>
 #include <random>
 #include <string>
@@ -24,5 +26,19 @@ public:
     static std::array<ZonaCaliente, 2> zonasCalientes(int hora);
 
     // Incidente según la hora simulada; nodo en [0, nodoMax]. rng inyectable para tests.
-    static std::shared_ptr<Incidente> generar(int id, int hora, int nodoMax, std::mt19937& rng);
+    // probZonaCaliente: fracción de incidentes que cae en las zonas calientes (B3; por defecto 0.7).
+    static std::shared_ptr<Incidente> generar(int id, int hora, int nodoMax, std::mt19937& rng,
+                                              double probZonaCaliente = PROB_ZONA_CALIENTE);
+};
+
+// Parámetros de demanda que la usuaria puede cambiar (Fase B3–B4).
+struct ParametrosDemanda {
+    int ticksPorIncidente = 3;  // un incidente nuevo cada N ticks (1 = muy cargado, 10 = tranquilo)
+    double probZonaCaliente = PatronDemanda::PROB_ZONA_CALIENTE;  // 0 = todo al azar, 1 = solo zonas calientes
+    std::optional<std::uint32_t> semilla;  // con valor: misma secuencia de incidentes en cada corrida
+
+    bool esValida() const {
+        return ticksPorIncidente >= 1 && ticksPorIncidente <= 10 && probZonaCaliente >= 0.0 &&
+               probZonaCaliente <= 1.0;
+    }
 };

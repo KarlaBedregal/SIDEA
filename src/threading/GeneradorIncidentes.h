@@ -5,6 +5,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <random>
+#include "PatronDemanda.h"
 
 class CentralDespacho;
 
@@ -13,7 +14,8 @@ public:
     explicit GeneradorIncidentes(CentralDespacho& central,
                                   int intervaloMs = 2000,
                                   int nodoMax = 19,
-                                  int limiteIncidentes = 0);
+                                  int limiteIncidentes = 0,
+                                  ParametrosDemanda demanda = {});
     ~GeneradorIncidentes();
 
     void iniciar();
@@ -23,7 +25,8 @@ public:
     bool estaActivo() const;
     bool estaPausado() const;
     int totalGenerados() const;
-    // Cada incidente nace cada TICKS_POR_INCIDENTE ticks (MainWindow: intervalo = vel × 3).
+    // Por defecto un incidente nace cada TICKS_POR_INCIDENTE ticks; el intervalo que recibe
+    // el constructor dura demanda.ticksPorIncidente ticks (MainWindow: intervalo = vel × ticks).
     static constexpr int TICKS_POR_INCIDENTE = 3;
 
 private:
@@ -39,5 +42,6 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;
     std::atomic<int> m_contadorId{0};
-    std::mt19937 m_rng{std::random_device{}()};  // solo lo usa el hilo generador
+    ParametrosDemanda m_demanda;
+    std::mt19937 m_rng;  // solo lo usa el hilo generador; semilla fija o aleatoria
 };

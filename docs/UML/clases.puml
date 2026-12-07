@@ -36,6 +36,7 @@ package "core" {
     + tick()
     + estaLibre() : bool
     + getPorcentajeUso() : double
+    + getRutaRestante() : vector<int>
     + asignarIncidente(inc) : bool
     + reubicar(destino) : bool
     + cancelarReubicacion()
@@ -81,7 +82,9 @@ package "core" {
     + pausar()
     + reanudar()
     + detener()
-    + reiniciar()
+    + reiniciar(conservarHistorial = false)
+    + cargarHistorial(ruta) : size_t
+    + guardarHistorial(ruta)
     + procesarCola()
     + getIncidentesPendientes()
     + getIncidentesActivos()
@@ -89,6 +92,9 @@ package "core" {
     + reubicarUnidades()
     + comparacionPrediccion()
     + tiemposRespuesta() : vector<double>
+    + respuestasConTick() : vector<pair<long,double>>
+    + notificarUnidadLibre(detalle)
+    + registrarIncidenteAtendido(inc, unidad)
     - despacharUno() : bool
     - bucleConsumo()
   }
@@ -103,10 +109,19 @@ package "core" {
     asignados : int
     llegadas : int
     atendidos : int
-    respuestaMediaSegundos : double
+    respuestaMediaTicks : double
   }
   class UnidadFactory <<Factory>> {
     {static} + crear(id, tipo, nombre, nodoBase)
+  }
+  class ConfiguracionEscenario <<struct>> {
+    ambulancias, bomberos, serenazgos : int (1–6)
+    demanda : ParametrosDemanda
+    conservarHistorial : bool
+    + esValida() : bool
+    .. funciones libres ..
+    crearFlota(config, mapa) : vector<shared_ptr<Unidad>>
+    basesAutomaticas(mapa, preferidas, n) : vector<int>
   }
   class IncidenteFactory <<Factory>> {
     {static} + crear(id, tipo, nodo, prioridad)
@@ -187,7 +202,8 @@ package "threading" {
   class GeneradorIncidentes {
     {static} + TICKS_POR_INCIDENTE : int = 3
     - m_hilo : thread
-    - m_rng : mt19937
+    - m_rng : mt19937 (semilla fija o aleatoria)
+    - m_demanda : ParametrosDemanda
     + iniciar()
     + detener()
     + totalGenerados() : int
@@ -196,7 +212,13 @@ package "threading" {
     {static} + franja(hora) : int
     {static} + nombreFranja(hora) : string
     {static} + zonasCalientes(hora) : array<ZonaCaliente,2>
-    {static} + generar(id, hora, nodoMax, rng) : shared_ptr<Incidente>
+    {static} + generar(id, hora, nodoMax, rng, probZonaCaliente = 0.7) : shared_ptr<Incidente>
+  }
+  class ParametrosDemanda <<struct>> {
+    ticksPorIncidente : int (1–10)
+    probZonaCaliente : double (0–1)
+    semilla : optional<uint32_t>
+    + esValida() : bool
   }
 }
 package "prediction" {
@@ -210,6 +232,8 @@ package "prediction" {
     + frecuenciaPorZona(nodo) : int
     + frecuenciaPorHora(nodo, hora) : int
     + todos()
+    + exportarCSV(ruta)
+    + importarCSV(ruta) : size_t
   }
   class PrediccionZona <<struct>> {
     nodo : int
@@ -226,6 +250,10 @@ package "gui" {
     - m_logPanel : LogPanel*
     - onTickSimulacion()
     - onEventoDespacho(evento)
+    - onIncidenteManual(nodo, tipo, prioridad)
+    + aplicarConfiguracion(config)
+    {static} + setPersistenciaHistorial(activa)
+    - m_config : ConfiguracionEscenario
     - actualizarEstadisticas()
     - inicializarEscenario()
   }
@@ -235,6 +263,7 @@ package "gui" {
     + pausarPresionado() <<signal>>
     + detenerPresionado() <<signal>>
     + estrategiaChanged(int) <<signal>>
+    + configurarPresionado() <<signal>>
     + marcarIniciado()
     + marcarPausado()
     + marcarDetenido()
@@ -244,12 +273,17 @@ package "gui" {
     + setUnidades(unidades)
     + setIncidentes(incidentes)
     + setZonasRiesgo(zonas)
+    + incidenteSolicitado(nodo, tipo, prioridad) <<signal>>
+    + crearMenuIncidente(nodo) : unique_ptr<QMenu>
+    + nodoEn(pixel) : int
     + cargarMapaFondo(ruta, latNW, lonNW, latSE, lonSE)
     + setDuracionMovimiento(ms)
     + zoom() : qreal
     + restablecerVista()
+    + setHoraSimulada(hora, franja, proxima)
+    + unidadSeleccionada() : int
     # wheelEvent(QWheelEvent*)
-    # mousePressEvent / mouseMoveEvent / mouseDoubleClickEvent
+    # mousePressEvent / mouseMoveEvent / mouseReleaseEvent / mouseDoubleClickEvent
     - m_zoom : qreal
     - m_pan : QPointF
     - grafoAPixel(punto, t) : QPointF
@@ -257,6 +291,10 @@ package "gui" {
     - dibujarFondo(QPainter&)
     - dibujarIncidentes(QPainter&)
     - dibujarUnidades(QPainter&)
+    - dibujarPanelPrediccion(QPainter&)
+    - dibujarLeyenda(QPainter&)
+    - dibujarSeleccion(QPainter&)
+    - unidadEn(pixel) : int
     - avanzarAnimacion()
   }
   class "MapaWidget::AnimacionUnidad" as AnimacionUnidad <<struct>>
@@ -264,13 +302,22 @@ package "gui" {
     + actualizar(stats)
     + limpiar()
     - exportarResumen()
+    - m_pestanas : QTabWidget (Unidades, Respuesta)
+    - m_serieRespuesta : QLineSeries
+  }
+  class DialogoEscenario <<QDialog>> {
+    + configuracion() : ConfiguracionEscenario
   }
   class LogPanel <<QWidget>> {
     + agregarEvento(texto, tipo) <<slot>>
+    + setFuenteHora(fuente)
   }
 }
 package "stats" {
-  class Estadisticas
+  class Estadisticas {
+    + registrarRespuesta(tick, ticks)
+    + respuestaMediaPorHora(ticksPorHora) : vector<pair<int,double>>
+  }
   class EstadisticaUnidad <<struct>>
 }
 Unidad <|-- Ambulancia
@@ -336,6 +383,13 @@ MapaWidget --> Incidente
 MapaWidget ..> PrediccionZona : setZonasRiesgo
 EstadisticasWidget ..> Estadisticas
 Estadisticas *-- EstadisticaUnidad
+MapaWidget ..> MainWindow : incidenteSolicitado (clic derecho)
+MainWindow ..> DialogoEscenario : abre
+MainWindow *-- ConfiguracionEscenario
+DialogoEscenario ..> ConfiguracionEscenario : edita
+ConfiguracionEscenario *-- ParametrosDemanda
+ConfiguracionEscenario ..> UnidadFactory : crearFlota
+GeneradorIncidentes *-- ParametrosDemanda
 note bottom of ColaPrioridad
   Min-heap propio: lo usa Dijkstra;
   la central ordena su vector de pendientes con stable_sort.

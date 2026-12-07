@@ -362,6 +362,14 @@ void CentralDespacho::registrarIncidenteAtendido(const Incidente& incidente, con
         (unidad.empty() ? std::string() : unidad + " atendió ") + describir(incidente)));
 }
 
+std::size_t CentralDespacho::cargarHistorial(const std::string& ruta) {
+    const auto cargados = m_historial.importarCSV(ruta);
+    if (cargados > 0) notificar("prediccion_actualizada");
+    return cargados;
+}
+
+void CentralDespacho::guardarHistorial(const std::string& ruta) const { m_historial.exportarCSV(ruta); }
+
 std::vector<RegistroHistorial> CentralDespacho::getHistorialIncidentes() const {
     return m_historial.todos();
 }
@@ -377,13 +385,13 @@ int CentralDespacho::totalIncidentesPendientes() const {
     return static_cast<int>(m_cola.size());
 }
 
-void CentralDespacho::reiniciar() {
+void CentralDespacho::reiniciar(bool conservarHistorial) {
     std::lock_guard<std::mutex> ciclo(m_cicloMutex);
     detenerHilos();
     std::lock_guard<std::mutex> lock(m_mutex);
     m_unidades.clear();
     m_cola.clear();
-    m_historial.limpiar();
+    if (!conservarHistorial) m_historial.limpiar();
     m_estrategia.reset();
     m_registros.clear();
     m_reubicacionPreventiva = false;

@@ -4,7 +4,9 @@
 #include "PanelControl.h"
 #include "EstadisticasWidget.h"
 #include "LogPanel.h"
+#include "DialogoEscenario.h"
 #include "core/CentralDespacho.h"
+#include "core/Incidente.h"
 #include "core/UnidadFactory.h"
 #include "graph/MapaArequipa.h"
 #include "patterns/IObserver.h"
@@ -14,7 +16,10 @@
 #include "strategies/EstrategiaBalanceCarga.h"
 #include "threading/GeneradorIncidentes.h"
 #include "threading/PatronDemanda.h"
+#include <QDir>
+#include <QFileInfo>
 #include <QHBoxLayout>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 
 class MainWindowObserver : public IObserver {
@@ -46,10 +51,30 @@ MainWindow::MainWindow(QWidget* parent)
     configurarUI();
     inicializarEscenario();
     configurarConexiones();
+    connect(m_mapaWidget, &MapaWidget::incidenteSolicitado, this, &MainWindow::onIncidenteManual);
+
+    if (s_persistirHistorial) {
+        const auto cargados = CentralDespacho::instancia().cargarHistorial(rutaHistorial().toStdString());
+        if (cargados > 0 && m_logPanel)
+            m_logPanel->agregarEvento(
+                QStringLiteral("● Historial cargado: %1 incidentes de sesiones anteriores").arg(cargados), "info");
+    }
+}
+
+QString MainWindow::rutaHistorial() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/historial.csv";
 }
 
 MainWindow::~MainWindow() {
     onDetenerSimulacion();
+    if (s_persistirHistorial) {
+        try {
+            QDir().mkpath(QFileInfo(rutaHistorial()).absolutePath());
+            CentralDespacho::instancia().guardarHistorial(rutaHistorial().toStdString());
+        } catch (const std::exception&) {
+            // Sin permiso de escritura: se pierde el historial de esta sesión, la app cierra igual.
+        }
+    }
     CentralDespacho::instancia().desuscribir(m_observer);
     delete ui;
 }
@@ -90,14 +115,8 @@ void MainWindow::configurarUI() {
 void MainWindow::inicializarEscenario() {
     auto& central = CentralDespacho::instancia();
     if (central.getUnidades().empty()) {
-        central.registrarUnidad(UnidadFactory::crear(1, TipoUnidad::AMBULANCIA, "AMB-01", 0));
-        central.registrarUnidad(UnidadFactory::crear(2, TipoUnidad::AMBULANCIA, "AMB-02", 4));
-        central.registrarUnidad(UnidadFactory::crear(3, TipoUnidad::AMBULANCIA, "AMB-03", 9));
-        central.registrarUnidad(UnidadFactory::crear(4, TipoUnidad::BOMBERO,    "BOM-01", 1));
-        central.registrarUnidad(UnidadFactory::crear(5, TipoUnidad::BOMBERO,    "BOM-02", 3));
-        central.registrarUnidad(UnidadFactory::crear(6, TipoUnidad::SERENAZGO,  "SER-01", 2));
-        central.registrarUnidad(UnidadFactory::crear(7, TipoUnidad::SERENAZGO,  "SER-02", 6));
-        central.registrarUnidad(UnidadFactory::crear(8, TipoUnidad::SERENAZGO,  "SER-03", 8));
+        // Flota según la configuración (por defecto: 3 AMB, 2 BOM, 3 SER en las bases originales).
+        for (auto& unidad : crearFlota(m_config, *m_mapa)) central.registrarUnidad(unidad);
     }
     central.setEstrategia(std::make_unique<EstrategiaMasCercana>(*m_mapa));
     m_mapaWidget->setUnidades(central.getUnidades());
@@ -113,13 +132,36 @@ void MainWindow::configurarConexiones() {
     connect(m_panelControl, &PanelControl::reubicacionChanged, this, [](bool activa) {
         CentralDespacho::instancia().setReubicacionPreventiva(activa);
     });
-    connect(m_panelControl, &PanelControl::reiniciarPresionado, this, [this] {
-        onDetenerSimulacion();
-        CentralDespacho::instancia().reiniciar();
-        m_panelControl->reiniciarOpciones();  // la central ya volvió a reubicación desactivada
-        m_ultimaFranja = -1;  // el reloj simulado volvió a las 06:00
-        inicializarEscenario();
-    });
+    connect(m_panelControl, &PanelControl::reiniciarPresionado, this, &MainWindow::reiniciarEscenario);
+    connect(m_panelControl, &PanelControl::configurarPresionado, this, &MainWindow::abrirConfiguracion);
+}
+
+void MainWindow::reiniciarEscenario() {
+    onDetenerSimulacion();
+    CentralDespacho::instancia().reiniciar(m_config.conservarHistorial);
+    if (m_panelControl) m_panelControl->reiniciarOpciones();  // la central volvió a reubicación desactivada
+    m_ultimaFranja = -1;  // el reloj simulado volvió a las 06:00
+    inicializarEscenario();
+}
+
+void MainWindow::abrirConfiguracion() {
+    DialogoEscenario dialogo(m_config, this);
+    if (dialogo.exec() == QDialog::Accepted) aplicarConfiguracion(dialogo.configuracion());
+}
+
+void MainWindow::aplicarConfiguracion(const ConfiguracionEscenario& config) {
+    if (!config.esValida()) return;
+    m_config = config;
+    reiniciarEscenario();
+    if (m_logPanel) {
+        const auto& d = m_config.demanda;
+        m_logPanel->agregarEvento(
+            QStringLiteral("● Escenario: %1 AMB · %2 BOM · %3 SER · incidente cada %4 ticks · %5 % en zonas calientes · %6")
+                .arg(m_config.ambulancias).arg(m_config.bomberos).arg(m_config.serenazgos)
+                .arg(d.ticksPorIncidente).arg(qRound(d.probZonaCaliente * 100))
+                .arg(d.semilla ? QStringLiteral("semilla %1").arg(*d.semilla) : QStringLiteral("semilla aleatoria")),
+            "info");
+    }
 }
 
 void MainWindow::onEstrategiaChanged(int index) {
@@ -144,7 +186,8 @@ void MainWindow::onIniciarSimulacion() {
         CentralDespacho::instancia().setTickMs(vel);
         CentralDespacho::instancia().iniciar();
         m_generador = std::make_unique<GeneradorIncidentes>(
-            CentralDespacho::instancia(), vel * GeneradorIncidentes::TICKS_POR_INCIDENTE, m_mapa->totalNodos());
+            CentralDespacho::instancia(), vel * m_config.demanda.ticksPorIncidente, m_mapa->totalNodos() - 1,
+            0, m_config.demanda);
         m_generador->iniciar();
         m_timerSimulacion->start(vel);
         m_simulacionIniciada = true;
@@ -210,6 +253,15 @@ void MainWindow::onTickSimulacion() {
         m_mapaWidget->actualizar();
     }
     actualizarVista();
+}
+
+void MainWindow::onIncidenteManual(int nodo, int tipo, int prioridad) {
+    // Entra por la misma puerta que los del generador: la central lo encola, lo notifica
+    // (el log lo muestra como "Nuevo: …") y lo despacha con la estrategia activa.
+    // Si la simulación no está corriendo, queda pendiente en el mapa hasta que se inicie.
+    CentralDespacho::instancia().recibirIncidente(std::make_shared<Incidente>(
+        m_siguienteIdManual++, static_cast<TipoIncidente>(tipo), nodo,
+        static_cast<PrioridadIncidente>(prioridad)));
 }
 
 void MainWindow::onEventoDespacho(QString evento) {

@@ -2,7 +2,10 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QMenu>
+#include <QFile>
 #include <QPixmap>
+#include <QStandardPaths>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -13,6 +16,7 @@
 #include "core/Ambulancia.h"
 #include "gui/MapaWidget.h"
 #include "gui/MainWindow.h"
+#include "gui/DialogoEscenario.h"
 #include "core/CentralDespacho.h"
 #include "core/Incidente.h"
 #include "graph/MapaArequipa.h"
@@ -183,8 +187,101 @@ TEST(MainWindowGuiTest, TablaConEstadoYPestanaDeRespuesta) {
     CentralDespacho::instancia().reiniciar();
 }
 
+TEST(MainWindowGuiTest, ClicDerechoEnUnDistritoCreaUnIncidenteManual) {
+    auto& central = CentralDespacho::instancia();
+    central.reiniciar();
+    {
+        MainWindow window;
+        auto* mapa = window.findChild<MapaWidget*>();
+        ASSERT_NE(mapa, nullptr);
+        mapa->resize(900, 650);
+        EXPECT_EQ(mapa->nodoEn(mapa->pixelDeNodo(17)), 17);   // Yura
+        EXPECT_EQ(mapa->nodoEn(QPointF(-50, -50)), -1);       // fuera del mapa: sin menú
+        auto menu = mapa->crearMenuIncidente(17);
+        QAction* critica = nullptr;
+        for (auto* accion : menu->actions())
+            if (accion->menu() && accion->text() == "Robo")
+                for (auto* sub : accion->menu()->actions())
+                    if (sub->text() == QString::fromUtf8("Crítica")) critica = sub;
+        ASSERT_NE(critica, nullptr);
+        critica->trigger();
+        const auto pendientes = central.getIncidentesPendientes();
+        ASSERT_EQ(pendientes.size(), 1u);
+        EXPECT_EQ(pendientes[0]->getNodoUbicacion(), 17);
+        EXPECT_EQ(pendientes[0]->getTipo(), TipoIncidente::ROBO);
+        EXPECT_EQ(pendientes[0]->getPrioridad(), PrioridadIncidente::CRITICA);
+        EXPECT_GE(pendientes[0]->getId(), 1000000);  // rango propio de los manuales
+    }
+    central.reiniciar();
+}
+
+TEST(MainWindowGuiTest, ConfigurarEscenarioCambiaLaFlotaYElDialogoConservaLosValores) {
+    auto& central = CentralDespacho::instancia();
+    central.reiniciar();
+    {
+        MainWindow window;
+        ASSERT_NE(window.findChild<QPushButton*>("configurarEscenario"), nullptr);
+        ConfiguracionEscenario c;
+        c.ambulancias = 5; c.bomberos = 1; c.serenazgos = 2;
+        c.demanda.ticksPorIncidente = 6; c.demanda.probZonaCaliente = 0.45; c.demanda.semilla = 99;
+        window.aplicarConfiguracion(c);
+        EXPECT_EQ(central.getUnidades().size(), 8u);
+        EXPECT_EQ(central.getUnidades().back()->getNombre(), "SER-02");
+
+        DialogoEscenario dialogo(window.configuracion());
+        EXPECT_EQ(dialogo.findChild<QSpinBox*>("flotaAmbulancias")->value(), 5);
+        EXPECT_EQ(dialogo.findChild<QSpinBox*>("ticksPorIncidente")->value(), 6);
+        EXPECT_EQ(dialogo.findChild<QSpinBox*>("porcentajeZonasCalientes")->value(), 45);
+        EXPECT_TRUE(dialogo.findChild<QCheckBox*>("semillaFija")->isChecked());
+        dialogo.findChild<QSpinBox*>("flotaBomberos")->setValue(3);
+        dialogo.findChild<QCheckBox*>("semillaFija")->setChecked(false);
+        const auto leida = dialogo.configuracion();
+        EXPECT_EQ(leida.bomberos, 3);
+        EXPECT_DOUBLE_EQ(leida.demanda.probZonaCaliente, 0.45);
+        EXPECT_FALSE(leida.demanda.semilla.has_value());
+
+        window.findChild<QPushButton*>("nuevoEscenario")->click();  // conserva la configuración
+        EXPECT_EQ(central.getUnidades().size(), 8u);
+        window.aplicarConfiguracion(ConfiguracionEscenario{});
+        EXPECT_EQ(central.getUnidades().size(), 8u);
+        EXPECT_EQ(central.getUnidades()[3]->getNombre(), "BOM-01");
+    }
+    central.reiniciar();
+}
+
+TEST(MainWindowGuiTest, ElHistorialSeGuardaAlCerrarYSeCargaAlAbrir) {
+    QStandardPaths::setTestModeEnabled(true);  // carpeta de pruebas, no la de la usuaria
+    MainWindow::setPersistenciaHistorial(true);
+    QFile::remove(MainWindow::rutaHistorial());
+    auto& central = CentralDespacho::instancia();
+    central.reiniciar();
+    {
+        MainWindow window;
+        central.recibirIncidente(std::make_shared<Incidente>(1, TipoIncidente::ROBO, 7, PrioridadIncidente::MEDIA));
+        central.recibirIncidente(std::make_shared<Incidente>(2, TipoIncidente::ROBO, 7, PrioridadIncidente::MEDIA));
+    }  // al cerrar se guarda
+    EXPECT_TRUE(QFile::exists(MainWindow::rutaHistorial()));
+    central.reiniciar();
+    {
+        MainWindow window;  // al abrir se carga
+        EXPECT_EQ(central.getHistorialIncidentes().size(), 2u);
+        window.findChild<QPushButton*>("nuevoEscenario")->click();
+        EXPECT_EQ(central.getHistorialIncidentes().size(), 2u);  // "Nuevo escenario" conserva
+        ConfiguracionEscenario olvidar;
+        olvidar.conservarHistorial = false;
+        window.aplicarConfiguracion(olvidar);
+        EXPECT_TRUE(central.getHistorialIncidentes().empty());
+    }
+    QFile::remove(MainWindow::rutaHistorial());
+    MainWindow::setPersistenciaHistorial(false);
+    QStandardPaths::setTestModeEnabled(false);
+    central.reiniciar();
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    // Sin historial persistente: los tests no leen ni pisan el historial real de la usuaria.
+    MainWindow::setPersistenciaHistorial(false);
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

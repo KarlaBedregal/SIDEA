@@ -2,7 +2,10 @@
 #include "graph/MapaArequipa.h"
 #include "core/Unidad.h"
 #include "core/Incidente.h"
+#include <QContextMenuEvent>
 #include <QFile>
+#include <QIcon>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QPainter>
@@ -206,20 +209,12 @@ void MapaWidget::mouseMoveEvent(QMouseEvent* event) {
         QWidget::mouseMoveEvent(event);
         return;
     }
-    int nodoCercano = -1;
-    qreal menorDistancia = 14.0;
-    const QPointF cursor = event->position();
-    for (int id : m_mapa.grafo().nodos()) {
-        const QPointF centro = nodoAPixel(id);
-        const qreal dx = cursor.x() - centro.x();
-        const qreal dy = cursor.y() - centro.y();
-        const qreal dist = std::sqrt(dx * dx + dy * dy);
-        if (dist < menorDistancia) { menorDistancia = dist; nodoCercano = id; }
-    }
+    const int nodoCercano = nodoEn(event->position());
     if (nodoCercano != m_nodoSobrevolado) {
         m_nodoSobrevolado = nodoCercano;
         if (nodoCercano >= 0) {
-            setToolTip(QString::fromStdString(m_mapa.nombreZona(nodoCercano)));
+            setToolTip(QStringLiteral("%1 · clic derecho: nuevo incidente")
+                           .arg(QString::fromStdString(m_mapa.nombreZona(nodoCercano))));
             setCursor(Qt::PointingHandCursor);
         } else {
             setToolTip(QString());
@@ -271,8 +266,9 @@ void MapaWidget::dibujarAyudaVista(QPainter& p) {
     QFont f(QStringLiteral("Sans Serif"), 8);
     p.setFont(f);
     const QString texto = m_zoom > ZOOM_MIN
-        ? QStringLiteral("Zoom %1× · arrastrar: mover · doble clic: restablecer").arg(m_zoom, 0, 'f', 1)
-        : QStringLiteral("Rueda del mouse: zoom");
+        ? QStringLiteral("Zoom %1× · arrastrar: mover · doble clic: restablecer · clic derecho: incidente")
+              .arg(m_zoom, 0, 'f', 1)
+        : QStringLiteral("Rueda del mouse: zoom · clic derecho en un distrito: nuevo incidente");
     const QFontMetricsF metricas(f);
     const QRectF caja(contentsRect().left() + 6, contentsRect().bottom() - 24,
                       metricas.horizontalAdvance(texto) + 12, 18);
@@ -671,3 +667,49 @@ void MapaWidget::dibujarSeleccion(QPainter& p) {
     dibujarCaja(p, QPointF(limites.right() - 6, limites.top() + 4), lineas, color, true);
     p.restore();
 }
+
+int MapaWidget::nodoEn(const QPointF& pixel) const {
+    int elegido = -1;
+    qreal menor = 14.0;  // radio de tolerancia alrededor del círculo del distrito
+    for (int id : m_mapa.grafo().nodos()) {
+        const QPointF d = pixel - nodoAPixel(id);
+        const qreal dist = std::sqrt(d.x() * d.x() + d.y() * d.y());
+        if (dist < menor) { menor = dist; elegido = id; }
+    }
+    return elegido;
+}
+
+std::unique_ptr<QMenu> MapaWidget::crearMenuIncidente(int nodo) {
+    auto menu = std::make_unique<QMenu>(this);
+    auto* titulo = menu->addAction(QStringLiteral("Nuevo incidente en %1")
+                                       .arg(QString::fromStdString(m_mapa.nombreZona(nodo))));
+    titulo->setEnabled(false);
+    menu->addSeparator();
+    const std::pair<TipoIncidente, QString> tipos[] = {
+        {TipoIncidente::INCENDIO, QStringLiteral("Incendio")},
+        {TipoIncidente::ACCIDENTE, QStringLiteral("Accidente")},
+        {TipoIncidente::ROBO, QStringLiteral("Robo")},
+        {TipoIncidente::URGENCIA_MEDICA, QStringLiteral("Urgencia médica")}};
+    const std::pair<PrioridadIncidente, QString> prioridades[] = {
+        {PrioridadIncidente::CRITICA, QStringLiteral("Crítica")},
+        {PrioridadIncidente::ALTA, QStringLiteral("Alta")},
+        {PrioridadIncidente::MEDIA, QStringLiteral("Media")},
+        {PrioridadIncidente::BAJA, QStringLiteral("Baja")}};
+    for (const auto& [tipo, nombreTipo] : tipos) {
+        auto* sub = menu->addMenu(QIcon(icono(nombreIconoIncidente(tipo))), nombreTipo);
+        for (const auto& [prioridad, nombrePrioridad] : prioridades) {
+            auto* accion = sub->addAction(nombrePrioridad);
+            connect(accion, &QAction::triggered, this, [this, nodo, tipo = tipo, prioridad = prioridad] {
+                emit incidenteSolicitado(nodo, static_cast<int>(tipo), static_cast<int>(prioridad));
+            });
+        }
+    }
+    return menu;
+}
+
+void MapaWidget::contextMenuEvent(QContextMenuEvent* event) {
+    const int nodo = nodoEn(QPointF(event->pos()));
+    if (nodo < 0) { event->ignore(); return; }
+    crearMenuIncidente(nodo)->exec(event->globalPos());
+}
+

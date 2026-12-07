@@ -18,6 +18,8 @@ class QPainter;
 class QPointF;
 class QTimer;
 
+class QMenu;
+
 class MapaWidget : public QWidget {
     Q_OBJECT
 
@@ -41,12 +43,22 @@ public:
     // Unidad seleccionada con clic (su ruta y datos se muestran en el mapa); -1 = ninguna.
     int unidadSeleccionada() const { return m_unidadSeleccionada; }
     QPointF pixelDeNodo(int nodo) const { return nodoAPixel(nodo); }  // para tests y ayudas
+    int nodoEn(const QPointF& pixel) const;  // distrito dibujado bajo ese píxel, o -1
+
+    // Menú del clic derecho sobre un distrito: tipo → prioridad. Cada opción emite
+    // incidenteSolicitado; el mapa no crea el incidente (eso lo decide MainWindow).
+    std::unique_ptr<QMenu> crearMenuIncidente(int nodo);
 
     static constexpr qreal ZOOM_MIN = 1.0;
     static constexpr qreal ZOOM_MAX = 4.0;  // más allá se pixela la imagen de fondo
 
+signals:
+    // tipo y prioridad son los valores de TipoIncidente / PrioridadIncidente.
+    void incidenteSolicitado(int nodo, int tipo, int prioridad);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
