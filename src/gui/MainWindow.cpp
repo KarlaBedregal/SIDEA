@@ -124,7 +124,11 @@ void MainWindow::onEstrategiaChanged(int index) {
 }
 
 void MainWindow::onIniciarSimulacion() {
-    if (m_logPanel) m_logPanel->agregarEvento("▶ Simulación iniciada", "info");
+    // Símbolos ●►‖■ (en vez de emojis): existen en Arial/Segoe UI y en fuentes de Linux;
+    // los emojis se veían como "□" donde no hay fuente de emojis. El color indica el tipo.
+    if (m_logPanel && (!m_simulacionIniciada || m_simulacionPausada))
+        m_logPanel->agregarEvento(m_simulacionPausada ? "► Simulación reanudada"
+                                                      : "► Simulación iniciada", "info");
     if (!m_simulacionIniciada) {
         const int vel = m_panelControl ? m_panelControl->velocidadSimulacion() : 500;
         if (m_panelControl) onEstrategiaChanged(m_panelControl->estrategiaSeleccionada());
@@ -154,7 +158,7 @@ void MainWindow::onPausarSimulacion() {
         m_timerSimulacion->stop();
         m_simulacionPausada = true;
         if (m_panelControl) m_panelControl->marcarPausado();
-        if (m_logPanel) m_logPanel->agregarEvento("⏸ Simulación pausada", "info");
+        if (m_logPanel) m_logPanel->agregarEvento("‖ Simulación pausada", "info");
     }
 }
 
@@ -197,17 +201,17 @@ void MainWindow::onEventoDespacho(QString evento) {
         if (evento == "incidente_recibido") {
             tipo = "incidente";
             const int pend = CentralDespacho::instancia().totalIncidentesPendientes();
-            texto = QStringLiteral("🔴 Incidente recibido — cola: %1").arg(pend);
+            texto = QStringLiteral("● Incidente recibido — cola: %1").arg(pend);
         } else if (evento == "unidad_asignada") {
             tipo = "asignacion";
-            texto = QStringLiteral("🟢 Unidad asignada al incidente");
+            texto = QStringLiteral("● Unidad asignada al incidente");
         } else if (evento == "unidad_libre") {
             tipo = "libre";
-            texto = QStringLiteral("🔵 Unidad regresó a base — disponible");
+            texto = QStringLiteral("● Unidad regresó a base — disponible");
         } else if (evento == "incidente_atendido") {
             tipo = "atendido";
             const int atendidos = CentralDespacho::instancia().totalIncidentesAtendidos();
-            texto = QStringLiteral("🟣 Incidente atendido — total: %1").arg(atendidos);
+            texto = QStringLiteral("● Incidente atendido — total: %1").arg(atendidos);
         }
         m_logPanel->agregarEvento(texto, tipo);
     }

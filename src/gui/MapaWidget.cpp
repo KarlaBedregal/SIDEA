@@ -39,10 +39,9 @@ MapaWidget::MapaWidget(const MapaArequipa& mapa, QWidget* parent)
     connect(m_timerAnimacion, &QTimer::timeout, this, &MapaWidget::avanzarAnimacion);
     m_timerAnimacion->start();
 
-    // Cargar mapa de fondo automáticamente si existe
-    const QString rutaMapa = QStringLiteral("/home/karla/SIDEA/assets/mapa_arequipa.png");
-    const QString rutaBbox = QStringLiteral("/home/karla/SIDEA/assets/mapa_bbox.txt");
-    QFile bboxFile(rutaBbox);
+    // Mapa OSM embebido en resources.qrc: funciona en cualquier PC y desde cualquier carpeta.
+    const QString rutaMapa = QStringLiteral(":/mapa/mapa_arequipa.png");
+    QFile bboxFile(QStringLiteral(":/mapa/mapa_bbox.txt"));
     if (QFile::exists(rutaMapa) && bboxFile.open(QIODevice::ReadOnly)) {
         QTextStream ts(&bboxFile);
         double latNW, lonNW, latSE, lonSE;
@@ -262,18 +261,45 @@ void MapaWidget::dibujarGrafo(QPainter& p) {
     }
 }
 
+const QPixmap& MapaWidget::icono(const QString& nombre) const {
+    auto it = m_iconos.find(nombre);
+    if (it == m_iconos.end())
+        it = m_iconos.insert(nombre, QPixmap(QStringLiteral(":/icons/%1.png").arg(nombre)));
+    return *it;
+}
+
+namespace {
+QString nombreIconoIncidente(TipoIncidente tipo) {
+    switch (tipo) {
+        case TipoIncidente::INCENDIO:        return QStringLiteral("incendio");
+        case TipoIncidente::ACCIDENTE:       return QStringLiteral("accidente");
+        case TipoIncidente::ROBO:            return QStringLiteral("robo");
+        case TipoIncidente::URGENCIA_MEDICA: return QStringLiteral("urgencia_medica");
+    }
+    return {};
+}
+constexpr qreal PI = 3.14159265358979323846;
+}
+
 void MapaWidget::dibujarIncidentes(QPainter& p) {
     p.save();
     for (const auto& inc : m_incidentes) {
         if (!inc || inc->estaAtendido()) continue;
         const QPointF pos = nodoAPixel(inc->getNodoUbicacion());
 
+        // Halo naranja: marca "emergencia pendiente" aunque el ícono sea pequeño.
         QColor fondo("#FF8C00");
-        fondo.setAlpha(210);
+        fondo.setAlpha(120);
         p.setPen(QPen(QColor("#CC5500"), 2));
         p.setBrush(fondo);
-        p.drawEllipse(pos, 11.0, 11.0);
+        p.drawEllipse(pos, 15.0, 15.0);
 
+        const QPixmap& img = icono(nombreIconoIncidente(inc->getTipo()));
+        if (!img.isNull()) {
+            p.drawPixmap(QRectF(pos.x() - 11.0, pos.y() - 11.0, 22.0, 22.0), img, img.rect());
+            continue;
+        }
+        // Respaldo si el recurso no estuviera disponible: letra del tipo.
         p.setPen(Qt::white);
         QFont f; f.setBold(true); f.setPixelSize(10);
         p.setFont(f);
@@ -291,15 +317,39 @@ void MapaWidget::dibujarIncidentes(QPainter& p) {
 
 void MapaWidget::dibujarUnidades(QPainter& p) {
     p.save();
-    for (const auto& unidad : m_unidades) {
+    // 1) Posición base de cada unidad (interpolada si se está moviendo).
+    std::vector<QPointF> centros(m_unidades.size());
+    std::unordered_map<int, std::vector<std::size_t>> detenidasPorNodo;
+    for (std::size_t i = 0; i < m_unidades.size(); ++i) {
+        const auto& unidad = m_unidades[i];
         if (!unidad) continue;
-
-        QPointF centro = nodoAPixel(unidad->getNodoActual());
+        int nodo = unidad->getNodoActual();
+        bool detenida = true;
+        centros[i] = nodoAPixel(nodo);
         const auto it = m_animaciones.find(unidad->getId());
         if (it != m_animaciones.end()) {
             const auto& anim = it->second;
-            centro = nodoAPixel(anim.nodoDesde) + (nodoAPixel(anim.nodoHasta) - nodoAPixel(anim.nodoDesde)) * anim.progreso;
+            centros[i] = nodoAPixel(anim.nodoDesde)
+                + (nodoAPixel(anim.nodoHasta) - nodoAPixel(anim.nodoDesde)) * anim.progreso;
+            nodo = anim.nodoHasta;
+            detenida = anim.progreso >= 1.0;
         }
+        if (detenida) detenidasPorNodo[nodo].push_back(i);
+    }
+    // 2) Varias unidades detenidas en el mismo nodo se reparten en abanico para no taparse.
+    for (const auto& [nodo, indices] : detenidasPorNodo) {
+        if (indices.size() < 2) continue;
+        const qreal radioAbanico = 13.0;
+        for (std::size_t k = 0; k < indices.size(); ++k) {
+            const qreal angulo = -PI / 2.0 + 2.0 * PI * static_cast<qreal>(k) / indices.size();
+            centros[indices[k]] += QPointF(std::cos(angulo), std::sin(angulo)) * radioAbanico;
+        }
+    }
+    // 3) Dibujo: disco blanco con aro del color del tipo + ícono PNG (letra como respaldo).
+    for (std::size_t i = 0; i < m_unidades.size(); ++i) {
+        const auto& unidad = m_unidades[i];
+        if (!unidad) continue;
+        const QPointF centro = centros[i];
 
         QColor color("#2E86AB");
         const std::string tipo = unidad->getTipoUnidad();
@@ -310,12 +360,19 @@ void MapaWidget::dibujarUnidades(QPainter& p) {
         // Sombra
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 60));
-        p.drawEllipse(centro + QPointF(1.5, 1.5), 8.0, 8.0);
+        p.drawEllipse(centro + QPointF(1.5, 1.5), 12.0, 12.0);
 
+        const QPixmap& img = icono(QString::fromStdString(tipo).toLower());
+        if (!img.isNull()) {
+            p.setPen(QPen(color, 2.5));
+            p.setBrush(Qt::white);
+            p.drawEllipse(centro, 12.0, 12.0);
+            p.drawPixmap(QRectF(centro.x() - 9.0, centro.y() - 9.0, 18.0, 18.0), img, img.rect());
+            continue;
+        }
         p.setPen(QPen(Qt::white, 2.0));
         p.setBrush(color);
         p.drawEllipse(centro, 8.0, 8.0);
-
         p.setPen(Qt::white);
         QFont f; f.setBold(true); f.setPixelSize(8);
         p.setFont(f);

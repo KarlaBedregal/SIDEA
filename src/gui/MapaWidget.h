@@ -1,5 +1,6 @@
 #pragma once
 #include <QPixmap>
+#include <QHash>
 #include <QRectF>
 #include <QWidget>
 #include <memory>
@@ -47,6 +48,8 @@ private:
     void dibujarIncidentes(QPainter& p);
     void avanzarAnimacion();
     QPointF nodoAPixel(int nodo) const;
+    // Ícono PNG de :/icons/<nombre>.png, cargado una sola vez (caché).
+    const QPixmap& icono(const QString& nombre) const;
     struct Transform { qreal escala, cx, cy; QRectF area; };
     Transform calcTransform() const;
 
@@ -59,6 +62,7 @@ private:
     int m_nodoSobrevolado = -1;
     int m_duracionMovimientoMs = 200;
 
+    mutable QHash<QString, QPixmap> m_iconos;
     QPixmap m_mapaFondo;
     QRectF  m_bboxFondo;   // en coordenadas del grafo (x,y)
 };
