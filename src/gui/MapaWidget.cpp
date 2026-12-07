@@ -16,16 +16,6 @@
 #include <cmath>
 #include <limits>
 
-// Coordenadas geográficas del bounding box del grafo
-static constexpr double GRAFO_LAT_MAX = -16.248;
-static constexpr double GRAFO_LAT_MIN = -16.455;
-static constexpr double GRAFO_LON_MIN = -71.657;
-static constexpr double GRAFO_LON_MAX = -71.498;
-static constexpr float  GRAFO_X_MIN   = 110.f;
-static constexpr float  GRAFO_X_MAX   = 710.f;
-static constexpr float  GRAFO_Y_MIN   = 80.f;
-static constexpr float  GRAFO_Y_MAX   = 560.f;
-
 void MapaWidget::setDuracionMovimiento(int ms) {
     m_duracionMovimientoMs = qMax(16, ms);
 }
@@ -54,13 +44,11 @@ MapaWidget::MapaWidget(const MapaArequipa& mapa, QWidget* parent)
 
 void MapaWidget::cargarMapaFondo(const QString& ruta, double latNW, double lonNW, double latSE, double lonSE) {
     m_mapaFondo.load(ruta);
-    // Convertir esquinas geo de la imagen a coordenadas del grafo
-    auto geoToGrafo = [](double lat, double lon) -> QPointF {
-        double x = GRAFO_X_MIN + (lon - GRAFO_LON_MIN) / (GRAFO_LON_MAX - GRAFO_LON_MIN) * (GRAFO_X_MAX - GRAFO_X_MIN);
-        double y = GRAFO_Y_MIN + (GRAFO_LAT_MAX - lat) / (GRAFO_LAT_MAX - GRAFO_LAT_MIN) * (GRAFO_Y_MAX - GRAFO_Y_MIN);
-        return {x, y};
-    };
-    m_bboxFondo = QRectF(geoToGrafo(latNW, lonNW), geoToGrafo(latSE, lonSE));
+    // Esquinas geográficas de la imagen → coordenadas del grafo con la MISMA proyección
+    // (Web Mercator) que usan los nodos: así fondo y nodos no pueden desalinearse.
+    const auto nw = MapaArequipa::proyectar(latNW, lonNW);
+    const auto se = MapaArequipa::proyectar(latSE, lonSE);
+    m_bboxFondo = QRectF(QPointF(nw.x, nw.y), QPointF(se.x, se.y));
     actualizar();
 }
 
@@ -242,6 +230,19 @@ void MapaWidget::dibujarFondo(QPainter& p) {
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.setOpacity(0.70);
     p.drawPixmap(dest, m_mapaFondo, QRectF(m_mapaFondo.rect()));
+    p.setOpacity(1.0);
+    // Atribución exigida por la licencia de OpenStreetMap (ODbL / CC BY-SA).
+    const QString credito = QStringLiteral("© OpenStreetMap contributors");
+    const QFont f(QStringLiteral("Sans Serif"), 7);
+    p.setFont(f);
+    const QFontMetricsF metricas(f);
+    const QRectF caja(contentsRect().right() - metricas.horizontalAdvance(credito) - 14,
+                      contentsRect().bottom() - 20, metricas.horizontalAdvance(credito) + 8, 15);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 255, 255, 200));
+    p.drawRect(caja);
+    p.setPen(QColor("#333333"));
+    p.drawText(caja, Qt::AlignCenter, credito);
     p.restore();
 }
 

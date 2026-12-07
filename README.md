@@ -69,6 +69,18 @@ Resultados del escenario reproducible (24 incidentes, 8 unidades, demanda concen
 
 ---
 
+### Mapa georreferenciado
+
+Los 20 nodos usan coordenadas reales (OpenStreetMap Nominatim) proyectadas en Web Mercator por `MapaArequipa::proyectar()`, la misma proyección de la imagen de fondo, por lo que cada nodo cae sobre su distrito en el mapa. Las distancias de las aristas son kilómetros viales definidos en `MapaArequipa.cpp` y no dependen de la posición dibujada. Para regenerar la imagen y su bounding box:
+
+```bash
+python tools/generar_mapa_osm.py
+```
+
+Mapa base © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+---
+
 ## Patrones de diseño aplicados
 
 | Patrón | Dónde | Por qué |
