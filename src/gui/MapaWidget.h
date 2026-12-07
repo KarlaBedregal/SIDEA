@@ -47,6 +47,7 @@ public:
 
     // Menú del clic derecho sobre un distrito: tipo → prioridad. Cada opción emite
     // incidenteSolicitado; el mapa no crea el incidente (eso lo decide MainWindow).
+    // El menú no tiene padre Qt: lo posee solo el unique_ptr devuelto.
     std::unique_ptr<QMenu> crearMenuIncidente(int nodo);
 
     static constexpr qreal ZOOM_MIN = 1.0;

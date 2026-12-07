@@ -680,7 +680,9 @@ int MapaWidget::nodoEn(const QPointF& pixel) const {
 }
 
 std::unique_ptr<QMenu> MapaWidget::crearMenuIncidente(int nodo) {
-    auto menu = std::make_unique<QMenu>(this);
+    // Sin padre: el unique_ptr es el único dueño. Con `this` como padre, Qt también lo borraría
+    // al destruirse el mapa y quien guarde el menú más tiempo lo liberaría dos veces.
+    auto menu = std::make_unique<QMenu>();
     auto* titulo = menu->addAction(QStringLiteral("Nuevo incidente en %1")
                                        .arg(QString::fromStdString(m_mapa.nombreZona(nodo))));
     titulo->setEnabled(false);
