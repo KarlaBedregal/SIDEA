@@ -121,6 +121,42 @@ TEST_F(ReubicacionTest, ReubicaAlLiberarseYRegistraComparacionPorModoDeAsignacio
     EXPECT_TRUE(central.getIncidentesActivos().empty());
 }
 
+TEST_F(ReubicacionTest, HistorialRegistraCadaIncidenteUnaSolaVez) {
+    auto unidad = std::make_shared<Ambulancia>(1, "AMB", 0);
+    central.registrarUnidad(unidad);
+    auto inc = incidente(1, 5);
+    central.recibirIncidente(inc);
+    EXPECT_EQ(central.getHistorialIncidentes().size(), 1u);
+    central.procesarCola();
+    for (int i = 0; i < 30 && !unidad->estaLibre(); ++i) unidad->tick();
+    ASSERT_TRUE(inc->estaAtendido());
+    // Atenderlo no debe volver a sumarlo: inflaría la probabilidad de la zona.
+    EXPECT_EQ(central.getHistorialIncidentes().size(), 1u);
+}
+
+TEST_F(ReubicacionTest, NoApilaLaFlotaMaximoUnaUnidadPorTipoEnCadaZona) {
+    std::vector<std::shared_ptr<Ambulancia>> ambulancias;
+    for (int base : {0, 4, 9}) {
+        ambulancias.push_back(std::make_shared<Ambulancia>(base + 1, "AMB", base));
+        central.registrarUnidad(ambulancias.back());
+    }
+    // Robos sin serenazgo: quedan en cola, generan historia y no reservan ambulancias.
+    central.recibirIncidente(incidente(1, 3, TipoIncidente::ROBO));
+    central.recibirIncidente(incidente(2, 3, TipoIncidente::ROBO));
+    central.recibirIncidente(incidente(3, 10, TipoIncidente::ROBO));
+    central.setReubicacionPreventiva(true);
+    for (int i = 0; i < 30; ++i) for (const auto& a : ambulancias) a->tick();
+    int enZona3 = 0, enZona10 = 0, enBase = 0;
+    for (const auto& a : ambulancias) {
+        enZona3 += a->getNodoActual() == 3;
+        enZona10 += a->getNodoActual() == 10;
+        enBase += a->getNodoActual() == a->getNodoBase();
+    }
+    EXPECT_EQ(enZona3, 1);   // una ambulancia por zona caliente...
+    EXPECT_EQ(enZona10, 1);
+    EXPECT_EQ(enBase, 1);    // ...y la sobrante se queda cubriendo su base
+}
+
 TEST_F(ReubicacionTest, RechazaDuplicadosYDestinoInvalido) {
     Ambulancia unidad(1, "AMB", 0);
     EXPECT_FALSE(unidad.reubicar(-1));

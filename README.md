@@ -20,7 +20,7 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 2. Elige la estrategia de despacho: **Más Cercana**, **Prioridad** o **Balance de Carga**.
 3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada dos ticks. Las unidades salen animadas hacia el nodo del incidente.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
-5. Activa **Reubicación preventiva** para que las unidades libres se muevan hacia la zona de mayor riesgo histórico. El despacho de un incidente tiene prioridad sobre la reubicación.
+5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
 6. El panel de estadísticas muestra incidentes atendidos por unidad y la comparación entre estrategias. Puedes exportar los resultados en CSV.
 
 ---

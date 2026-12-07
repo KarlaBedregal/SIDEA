@@ -138,6 +138,7 @@ void MainWindow::onIniciarSimulacion() {
         if (m_panelControl) m_panelControl->marcarIniciado();
     } else if (m_simulacionPausada) {
         if (m_generador) m_generador->reanudar();
+        CentralDespacho::instancia().reanudar();
         const int vel = m_panelControl ? m_panelControl->velocidadSimulacion() : 500;
         m_timerSimulacion->start(vel);
         m_simulacionPausada = false;
@@ -148,6 +149,7 @@ void MainWindow::onIniciarSimulacion() {
 void MainWindow::onPausarSimulacion() {
     if (m_simulacionIniciada && !m_simulacionPausada) {
         if (m_generador) m_generador->pausar();
+        CentralDespacho::instancia().pausar();  // congela también el movimiento de las unidades
         m_timerSimulacion->stop();
         m_simulacionPausada = true;
         if (m_panelControl) m_panelControl->marcarPausado();

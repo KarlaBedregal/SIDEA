@@ -40,6 +40,10 @@ public:
     void procesarCola();
     void iniciar();
     void detener();
+    // Congela/continúa el movimiento de TODAS las unidades conservando su estado.
+    void pausar();
+    void reanudar();
+    bool estaPausada() const;
     void setTickMs(int ms);
     void notificarUnidadLibre();
     void registrarIncidenteAtendido(const Incidente& incidente);
@@ -84,4 +88,5 @@ private:
     std::uint64_t m_revision = 0;
     int m_tickMs = 500;
     bool m_reubicacionPreventiva = false;
+    bool m_pausada = false;
 };

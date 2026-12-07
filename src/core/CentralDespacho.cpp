@@ -5,12 +5,17 @@
 #include "graph/MapaArequipa.h"
 #include "threading/SimuladorThread.h"
 #include "prediction/ModeloPrediccion.h"
+#include "graph/Dijkstra.h"
 #include <algorithm>
 #include <chrono>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 
 namespace {
+// Zonas de mayor riesgo que cubre la reubicación preventiva (máx. 1 unidad por tipo en cada una).
+constexpr int ZONAS_REUBICACION = 2;
+
 int horaActual() {
     return static_cast<int>(std::chrono::duration_cast<std::chrono::hours>(
         std::chrono::system_clock::now().time_since_epoch()).count() % 24);
@@ -38,6 +43,7 @@ void CentralDespacho::registrarUnidad(std::shared_ptr<Unidad> unidad) {
         if (m_activa) {
             auto sim = std::make_unique<SimuladorThread>(unidad, *m_mapa, m_tickMs);
             sim->iniciar();
+            if (m_pausada) sim->pausar();  // una unidad nueva respeta la pausa vigente
             m_hilos.push_back(std::move(sim));
         }
         m_unidades.push_back(std::move(unidad));
@@ -144,6 +150,7 @@ void CentralDespacho::iniciar() {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (m_activa) return;
     m_activa = true;
+    m_pausada = false;
 
     if (!m_mapa) m_mapa = std::make_unique<MapaArequipa>();
 
@@ -160,11 +167,36 @@ void CentralDespacho::detener() {
     detenerHilos();
 }
 
+// La central es dueña de los hilos de simulación: ella los pausa, no la GUI.
+// SimuladorThread suelta su propio mutex durante tick(), así que tomar el de la
+// central y luego el del hilo no puede bloquearse contra un tick en curso.
+void CentralDespacho::pausar() {
+    std::lock_guard<std::mutex> ciclo(m_cicloMutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_activa || m_pausada) return;
+    m_pausada = true;
+    for (auto& hilo : m_hilos) hilo->pausar();
+}
+
+void CentralDespacho::reanudar() {
+    std::lock_guard<std::mutex> ciclo(m_cicloMutex);
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_pausada) return;
+    m_pausada = false;
+    for (auto& hilo : m_hilos) hilo->reanudar();
+}
+
+bool CentralDespacho::estaPausada() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_pausada;
+}
+
 void CentralDespacho::detenerHilos() {
     std::vector<std::unique_ptr<SimuladorThread>> hilos;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_activa = false;
+        m_pausada = false;
         hilos.swap(m_hilos);
     }
     m_cv.notify_all();
@@ -215,19 +247,47 @@ bool CentralDespacho::reubicacionPreventiva() const {
     return m_reubicacionPreventiva;
 }
 
+// Reubicación preventiva greedy: para cada una de las ZONAS_REUBICACION zonas de mayor
+// riesgo se envía, como máximo, la unidad libre MÁS CERCANA de cada tipo. Así se cubren
+// las zonas calientes sin vaciar la ciudad; las libres no elegidas vuelven a su base.
 void CentralDespacho::reubicarUnidades() {
     static const MapaArequipa mapa;
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_reubicacionPreventiva) return;
-    const auto zona = ModeloPrediccion(m_historial, mapa).zonaMasRiesgosa(horaActual());
-    if (zona.nodo < 0 || zona.probabilidad <= 0.0) return;
+    const auto zonas = ModeloPrediccion(m_historial, mapa).topZonas(ZONAS_REUBICACION, horaActual());
+    if (zonas.empty()) return;
+
+    std::vector<std::shared_ptr<Unidad>> candidatas;
     for (const auto& unidad : m_unidades) {
         if (!unidad->estaLibre()) continue;
         // El despacho compatible siempre tiene precedencia sobre la prevención.
         const bool pendiente = std::any_of(m_cola.begin(), m_cola.end(),
             [&](const auto& inc) { return unidad->puedeAtender(*inc); });
-        if (!pendiente) unidad->reubicar(zona.nodo);
+        if (!pendiente) candidatas.push_back(unidad);
     }
+
+    std::vector<std::shared_ptr<Unidad>> elegidas;
+    for (const auto& zona : zonas) {
+        // Grafo bidireccional: un Dijkstra desde la zona da la distancia de cada unidad a ella.
+        const auto desdeZona = dijkstra(mapa.grafo(), zona.nodo);
+        std::map<std::string, std::pair<double, std::shared_ptr<Unidad>>> masCercanaPorTipo;
+        for (const auto& unidad : candidatas) {
+            if (std::find(elegidas.begin(), elegidas.end(), unidad) != elegidas.end()) continue;
+            const int nodo = unidad->getNodoActual();
+            if (!desdeZona.alcanzable(nodo)) continue;
+            const double distancia = desdeZona.distanciaA(nodo);
+            auto& mejor = masCercanaPorTipo[unidad->getTipoUnidad()];
+            if (!mejor.second || distancia < mejor.first) mejor = {distancia, unidad};
+        }
+        for (const auto& [tipo, mejor] : masCercanaPorTipo) {
+            elegidas.push_back(mejor.second);
+            mejor.second->reubicar(zona.nodo);
+        }
+    }
+    // reubicar(base) en una unidad que ya está en su base solo cancela cualquier recorrido.
+    for (const auto& unidad : candidatas)
+        if (std::find(elegidas.begin(), elegidas.end(), unidad) == elegidas.end())
+            unidad->reubicar(unidad->getNodoBase());
 }
 
 std::vector<ResumenComparacion> CentralDespacho::comparacionPrediccion() const {
@@ -265,9 +325,9 @@ std::vector<std::shared_ptr<Incidente>> CentralDespacho::getIncidentesPendientes
     return m_cola;
 }
 
-void CentralDespacho::registrarIncidenteAtendido(const Incidente& incidente) {
-    // horaActual() usa solo <chrono>: portable (gmtime_r no existe en Windows).
-    m_historial.registrar(incidente.getNodoUbicacion(), incidente.getTipo(), horaActual());
+void CentralDespacho::registrarIncidenteAtendido(const Incidente&) {
+    // El historial ya registró el incidente al recibirlo (recibirIncidente): la predicción
+    // mide dónde OCURREN las emergencias. Registrarlo otra vez aquí lo contaría doble.
     notificar("incidente_atendido");
 }
 
