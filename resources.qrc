@@ -9,4 +9,9 @@
         <file alias="robo.png">assets/icons/robo.png</file>
         <file alias="urgencia_medica.png">assets/icons/urgencia_medica.png</file>
     </qresource>
+    <!-- Mapa OSM de fondo y su bounding box geográfico (latNW lonNW latSE lonSE) -->
+    <qresource prefix="/mapa">
+        <file alias="mapa_arequipa.png">assets/mapa_arequipa.png</file>
+        <file alias="mapa_bbox.txt">assets/mapa_bbox.txt</file>
+    </qresource>
 </RCC>

@@ -1,12 +1,9 @@
 #include "SimuladorThread.h"
 #include "core/Unidad.h"
-#include "graph/MapaArequipa.h"
 #include <chrono>
 
-SimuladorThread::SimuladorThread(std::shared_ptr<Unidad> unidad,
-                                 const MapaArequipa& mapa,
-                                 int tickMs)
-    : m_unidad(std::move(unidad)), m_mapa(mapa), m_tickMs(tickMs) {}
+SimuladorThread::SimuladorThread(std::shared_ptr<Unidad> unidad, int tickMs)
+    : m_unidad(std::move(unidad)), m_tickMs(tickMs) {}
 
 SimuladorThread::~SimuladorThread() { detener(); }
 

@@ -1,4 +1,5 @@
 #include "MapaArequipa.h"
+#include <cmath>
 
 MapaArequipa::MapaArequipa() { construir(); }
 
@@ -15,71 +16,57 @@ std::string MapaArequipa::nombreZona(int nodo) const {
     return posicion(nodo).zona;
 }
 
+// Web Mercator (la proyección de las teselas de OpenStreetMap). Se centra en Arequipa y se
+// escala a unidades cómodas; MapaWidget usa esta MISMA función para ubicar la imagen de fondo,
+// por eso nodos y mapa coinciden al píxel.
+const MapaArequipa& MapaArequipa::compartido() {
+    static const MapaArequipa mapa;
+    return mapa;
+}
+
+PosicionNodo MapaArequipa::proyectar(double lat, double lon) {
+    constexpr double PI = 3.14159265358979323846;
+    constexpr double LAT_REF = -16.40, LON_REF = -71.54, ESCALA = 100000.0;
+    const auto rad = [](double grados) { return grados * PI / 180.0; };
+    const auto mercY = [&](double la) { return std::log(std::tan(PI / 4.0 + rad(la) / 2.0)); };
+    return { static_cast<float>((rad(lon) - rad(LON_REF)) * ESCALA),
+             static_cast<float>((mercY(LAT_REF) - mercY(lat)) * ESCALA),  // norte hacia arriba
+             "" };
+}
+
 void MapaArequipa::construir() {
-    // Definición de las 20 zonas reales de Arequipa (nodos 0 al 19)
-    // Coordenadas (x, y) proporcionales para visualización en lienzo ~800x600 px
-
-    // 1. Centro Histórico y alrededores céntricos
-    m_grafo.agregarNodo(0);
-    m_posiciones[0] = {420.f, 290.f, "Centro Histórico"};
-
-    m_grafo.agregarNodo(1);
-    m_posiciones[1] = {490.f, 250.f, "Miraflores"};
-
-    m_grafo.agregarNodo(2);
-    m_posiciones[2] = {340.f, 190.f, "Cayma"};
-
-    m_grafo.agregarNodo(3);
-    m_posiciones[3] = {250.f, 140.f, "Cerro Colorado"};
-
-    m_grafo.agregarNodo(4);
-    m_posiciones[4] = {360.f, 250.f, "Yanahuara"};
-
-    m_grafo.agregarNodo(5);
-    m_posiciones[5] = {470.f, 170.f, "Alto Selva Alegre"};
-
-    m_grafo.agregarNodo(6);
-    m_posiciones[6] = {550.f, 350.f, "Paucarpata"};
-
-    m_grafo.agregarNodo(7);
-    m_posiciones[7] = {560.f, 240.f, "Mariano Melgar"};
-
-    m_grafo.agregarNodo(8);
-    m_posiciones[8] = {340.f, 400.f, "Jacobo Hunter"};
-
-    m_grafo.agregarNodo(9);
-    m_posiciones[9] = {460.f, 370.f, "José Luis Bustamante"};
-
-    m_grafo.agregarNodo(10);
-    m_posiciones[10] = {280.f, 330.f, "Sachaca"};
-
-    m_grafo.agregarNodo(11);
-    m_posiciones[11] = {200.f, 410.f, "Tiabaya"};
-
-    // Nodos adicionales para completar las 20 zonas metropolitanas reales
-    m_grafo.agregarNodo(12);
-    m_posiciones[12] = {480.f, 470.f, "Socabaya"};
-
-    m_grafo.agregarNodo(13);
-    m_posiciones[13] = {620.f, 420.f, "Sabandía"};
-
-    m_grafo.agregarNodo(14);
-    m_posiciones[14] = {660.f, 500.f, "Characato"};
-
-    m_grafo.agregarNodo(15);
-    m_posiciones[15] = {710.f, 560.f, "Mollebaya"};
-
-    m_grafo.agregarNodo(16);
-    m_posiciones[16] = {110.f, 460.f, "Uchumayo"};
-
-    m_grafo.agregarNodo(17);
-    m_posiciones[17] = {150.f, 80.f, "Yura"};
-
-    m_grafo.agregarNodo(18);
-    m_posiciones[18] = {680.f, 230.f, "Chiguata"};
-
-    m_grafo.agregarNodo(19);
-    m_posiciones[19] = {540.f, 560.f, "Yarabamba"};
+    // 20 distritos de Arequipa con coordenadas reales (OSM Nominatim, verificadas contra las
+    // etiquetas del mapa OSM). Cerro Colorado = La Libertad (su capital). Los centroides se usan
+    // donde OSM no tiene punto de poblado: Mollebaya, Uchumayo y Yarabamba.
+    struct Zona { int id; double lat, lon; const char* nombre; };
+    const Zona zonas[] = {
+        { 0, -16.39883, -71.53697, "Centro Histórico"},
+        { 1, -16.39419, -71.52233, "Miraflores"},
+        { 2, -16.38151, -71.54560, "Cayma"},
+        { 3, -16.37664, -71.56031, "Cerro Colorado"},
+        { 4, -16.38704, -71.54226, "Yanahuara"},
+        { 5, -16.36920, -71.52796, "Alto Selva Alegre"},
+        { 6, -16.43196, -71.50355, "Paucarpata"},
+        { 7, -16.40560, -71.50721, "Mariano Melgar"},
+        { 8, -16.44709, -71.55260, "Jacobo Hunter"},
+        { 9, -16.42773, -71.52381, "José Luis Bustamante"},
+        {10, -16.42457, -71.56661, "Sachaca"},
+        {11, -16.44973, -71.59141, "Tiabaya"},
+        {12, -16.46742, -71.52880, "Socabaya"},
+        {13, -16.45690, -71.49454, "Sabandía"},
+        {14, -16.46870, -71.48412, "Characato"},
+        {15, -16.48651, -71.46637, "Mollebaya"},
+        {16, -16.42517, -71.67271, "Uchumayo"},
+        {17, -16.25288, -71.68138, "Yura"},
+        {18, -16.40251, -71.39269, "Chiguata"},
+        {19, -16.54694, -71.47521, "Yarabamba"},
+    };
+    for (const auto& z : zonas) {
+        m_grafo.agregarNodo(z.id);
+        auto pos = proyectar(z.lat, z.lon);
+        pos.zona = z.nombre;
+        m_posiciones[z.id] = pos;
+    }
 
     // Conexiones viales principales (aristas bidireccionales con distancias proporcionales en km)
     // Conexiones desde Centro Histórico

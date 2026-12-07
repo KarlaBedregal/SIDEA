@@ -12,3 +12,7 @@ void Bombero::atenderIncidente(const Incidente& inc) {
 }
 
 std::string Bombero::getTipoUnidad() const { return "Bombero"; }
+
+bool Bombero::puedeAtender(const Incidente& inc) const {
+    return inc.getTipo() == TipoIncidente::INCENDIO || inc.getTipo() == TipoIncidente::ACCIDENTE;
+}

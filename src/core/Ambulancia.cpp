@@ -11,3 +11,7 @@ void Ambulancia::atenderIncidente(const Incidente& inc) {
 }
 
 std::string Ambulancia::getTipoUnidad() const { return "Ambulancia"; }
+
+bool Ambulancia::puedeAtender(const Incidente& inc) const {
+    return inc.getTipo() == TipoIncidente::URGENCIA_MEDICA;
+}

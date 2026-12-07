@@ -6,12 +6,53 @@
 #include "core/Serenazgo.h"
 #include "graph/MapaArequipa.h"
 #include "threading/SimuladorThread.h"
+#include "core/CentralDespacho.h"
+#include "core/Incidente.h"
+
+namespace {
+template <typename Condicion>
+bool esperarHasta(Condicion condicion, int maxMs) {
+    const auto limite = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxMs);
+    while (!condicion() && std::chrono::steady_clock::now() < limite)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    return condicion();
+}
+}
+
+TEST(CentralPausaTest, PausarCongelaUnidadesYReanudarLasContinua) {
+    auto& central = CentralDespacho::instancia();
+    central.reiniciar();
+    auto amb = std::make_shared<Ambulancia>(1, "AMB", 0);
+    central.registrarUnidad(amb);
+    central.setTickMs(20);
+    // Incidente lejano y de prioridad baja: el recorrido dura varios ticks.
+    auto inc = std::make_shared<Incidente>(1, TipoIncidente::URGENCIA_MEDICA, 19,
+                                           PrioridadIncidente::BAJA);
+    central.recibirIncidente(inc);
+    central.iniciar();
+    ASSERT_TRUE(esperarHasta([&] { return amb->getNodoActual() != 0; }, 2000));
+
+    central.pausar();
+    EXPECT_TRUE(central.estaPausada());
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));  // deja terminar un tick en curso
+    const int nodoCongelado = amb->getNodoActual();
+    const auto estadoCongelado = amb->getEstadoNombre();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // ~15 ticks
+    EXPECT_EQ(amb->getNodoActual(), nodoCongelado);
+    EXPECT_EQ(amb->getEstadoNombre(), estadoCongelado);
+    EXPECT_FALSE(inc->estaAtendido());
+
+    central.reanudar();
+    EXPECT_FALSE(central.estaPausada());
+    EXPECT_TRUE(esperarHasta([&] { return inc->estaAtendido(); }, 3000));
+    central.detener();
+    central.reiniciar();
+}
 
 TEST(SimuladorThreadTest, ArrancarDetener) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
 
-    SimuladorThread sim(amb, mapa, 50);
+    SimuladorThread sim(amb, 50);
     sim.iniciar();
     EXPECT_TRUE(sim.estaActivo());
 
@@ -21,14 +62,13 @@ TEST(SimuladorThreadTest, ArrancarDetener) {
 }
 
 TEST(SimuladorThreadTest, TresHilosConcurrentes) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
     auto bom = std::make_shared<Bombero>(2, "BOM-01", 1);
     auto ser = std::make_shared<Serenazgo>(3, "SER-01", 2);
 
-    SimuladorThread s1(amb, mapa, 50);
-    SimuladorThread s2(bom, mapa, 50);
-    SimuladorThread s3(ser, mapa, 50);
+    SimuladorThread s1(amb, 50);
+    SimuladorThread s2(bom, 50);
+    SimuladorThread s3(ser, 50);
 
     s1.iniciar(); s2.iniciar(); s3.iniciar();
 
@@ -46,18 +86,16 @@ TEST(SimuladorThreadTest, TresHilosConcurrentes) {
 }
 
 TEST(SimuladorThreadTest, DetenerSinIniciar) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
-    SimuladorThread sim(amb, mapa, 100);
+    SimuladorThread sim(amb, 100);
     EXPECT_NO_THROW(sim.detener());
     EXPECT_FALSE(sim.estaActivo());
 }
 
 TEST(SimuladorThreadTest, AccesoConcurrenteAUnidad) {
-    MapaArequipa mapa;
     auto amb = std::make_shared<Ambulancia>(1, "AMB-01", 0);
 
-    SimuladorThread sim(amb, mapa, 20);
+    SimuladorThread sim(amb, 20);
     sim.iniciar();
 
     // Leer desde el hilo principal mientras el worker llama tick() en loop
