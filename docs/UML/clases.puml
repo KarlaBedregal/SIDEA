@@ -61,10 +61,13 @@ package "core" {
     - m_cola : vector<shared_ptr<Incidente>>
     - m_reubicacionPreventiva : bool
     - m_pausada : bool
+    - m_ticksReloj : atomic<long>
     {static} + instancia() : CentralDespacho&
     + registrarUnidad(unidad)
     + recibirIncidente(incidente)
     + iniciar()
+    + avanzarReloj(ticks)
+    + horaSimulada() : int
     + pausar()
     + reanudar()
     + detener()
@@ -168,10 +171,18 @@ package "threading" {
     - bucleSimulacion()
   }
   class GeneradorIncidentes {
+    {static} + TICKS_POR_INCIDENTE : int = 3
     - m_hilo : thread
+    - m_rng : mt19937
     + iniciar()
     + detener()
     + totalGenerados() : int
+  }
+  class PatronDemanda {
+    {static} + franja(hora) : int
+    {static} + nombreFranja(hora) : string
+    {static} + zonasCalientes(hora) : array<ZonaCaliente,2>
+    {static} + generar(id, hora, nodoMax, rng) : shared_ptr<Incidente>
   }
 }
 package "prediction" {
@@ -290,7 +301,9 @@ IObserver <|.. MainWindowObserver
 MainWindowObserver --> MainWindow : invokeMethod / QueuedConnection
 SimuladorThread --> Unidad : tick()
 GeneradorIncidentes --> CentralDespacho : recibirIncidente()
-GeneradorIncidentes ..> IncidenteFactory
+GeneradorIncidentes ..> PatronDemanda : genera según la hora
+GeneradorIncidentes ..> CentralDespacho : avanzarReloj()
+PatronDemanda ..> IncidenteFactory
 HistorialIncidentes *-- RegistroHistorial
 ModeloPrediccion --> HistorialIncidentes
 ModeloPrediccion --> MapaArequipa

@@ -163,6 +163,11 @@ void MapaWidget::setZonasRiesgo(const std::vector<PrediccionZona>& zonas) {
     actualizar();
 }
 
+void MapaWidget::setHoraSimulada(int hora, const QString& franja) {
+    m_textoHora = QStringLiteral("%1:00 · %2").arg(hora, 2, 10, QChar('0')).arg(franja);
+    actualizar();
+}
+
 void MapaWidget::actualizar() { update(); }
 
 void MapaWidget::paintEvent(QPaintEvent*) {
@@ -328,18 +333,21 @@ void MapaWidget::dibujarGrafo(QPainter& p) {
         p.drawText(QRectF(x, y, aw + 2.0, ah), Qt::AlignLeft | Qt::AlignVCenter, nombre);
     }
 
-    if (!m_zonasRiesgo.empty()) {
+    if (!m_zonasRiesgo.empty() || !m_textoHora.isEmpty()) {
+        const QString leyenda = m_textoHora.isEmpty()
+            ? QStringLiteral("● Zonas de mayor riesgo (historial)")
+            : QStringLiteral("Hora %1   ● Zonas de mayor riesgo").arg(m_textoHora);
         QFont fBold(QStringLiteral("Sans Serif"), 8);
         fBold.setBold(true);
         p.setFont(fBold);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(255, 255, 255, 180));
-        p.drawRoundedRect(QRectF(limites.left() + 6, limites.top() + 4, 240, 20), 3, 3);
+        const qreal ancho = QFontMetricsF(fBold).horizontalAdvance(leyenda) + 12;
+        p.drawRoundedRect(QRectF(limites.left() + 6, limites.top() + 4, ancho, 20), 3, 3);
         p.setPen(QColor("#8F2525"));
         p.setBrush(Qt::NoBrush);
-        p.drawText(QRectF(limites.left() + 8, limites.top() + 5, 238, 18),
-                   Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("● Zonas de mayor riesgo (historial)"));
+        p.drawText(QRectF(limites.left() + 10, limites.top() + 5, ancho, 18),
+                   Qt::AlignLeft | Qt::AlignVCenter, leyenda);
     }
 }
 

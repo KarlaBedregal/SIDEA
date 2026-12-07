@@ -13,7 +13,7 @@
 #include "strategies/EstrategiaPrioridad.h"
 #include "strategies/EstrategiaBalanceCarga.h"
 #include "threading/GeneradorIncidentes.h"
-#include <QDateTime>
+#include "threading/PatronDemanda.h"
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 
@@ -109,6 +109,7 @@ void MainWindow::configurarConexiones() {
         onDetenerSimulacion();
         CentralDespacho::instancia().reiniciar();
         m_panelControl->reiniciarOpciones();  // la central ya volvió a reubicación desactivada
+        m_ultimaFranja = -1;  // el reloj simulado volvió a las 06:00
         inicializarEscenario();
     });
 }
@@ -135,7 +136,7 @@ void MainWindow::onIniciarSimulacion() {
         CentralDespacho::instancia().setTickMs(vel);
         CentralDespacho::instancia().iniciar();
         m_generador = std::make_unique<GeneradorIncidentes>(
-            CentralDespacho::instancia(), vel * 3, m_mapa->totalNodos());
+            CentralDespacho::instancia(), vel * GeneradorIncidentes::TICKS_POR_INCIDENTE, m_mapa->totalNodos());
         m_generador->iniciar();
         m_timerSimulacion->start(vel);
         m_simulacionIniciada = true;
@@ -179,8 +180,15 @@ void MainWindow::onTickSimulacion() {
     if (m_mapaWidget) {
         m_mapaWidget->setUnidades(central.getUnidades());
         m_mapaWidget->setIncidentes(central.getIncidentesPendientes());
-        const int hora = QDateTime::currentDateTimeUtc().time().hour();
+        const int hora = central.horaSimulada();  // reloj de la simulación, no del sistema
+        m_mapaWidget->setHoraSimulada(hora, QString::fromStdString(PatronDemanda::nombreFranja(hora)));
         m_mapaWidget->setZonasRiesgo(central.zonasDeMayorRiesgo(3, hora));
+        const int franja = PatronDemanda::franja(hora);
+        if (m_simulacionIniciada && franja != m_ultimaFranja && m_logPanel)
+            m_logPanel->agregarEvento(QStringLiteral("● %1:00 — empieza la %2")
+                .arg(hora, 2, 10, QChar('0'))
+                .arg(QString::fromStdString(PatronDemanda::nombreFranja(hora))), "info");
+        m_ultimaFranja = franja;
         m_mapaWidget->actualizar();
     }
     actualizarVista();

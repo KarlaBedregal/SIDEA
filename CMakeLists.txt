@@ -28,6 +28,7 @@ set(SIDEA_LIB_SOURCES
     src/strategies/EstrategiaBalanceCarga.cpp
     src/patterns/IObservable.cpp
     src/threading/GeneradorIncidentes.cpp
+    src/threading/PatronDemanda.cpp
     src/threading/SimuladorThread.cpp
     src/gui/MainWindow.cpp
     src/gui/MapaWidget.cpp

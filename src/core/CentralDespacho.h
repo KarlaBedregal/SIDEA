@@ -44,6 +44,13 @@ public:
     void pausar();
     void reanudar();
     bool estaPausada() const;
+    // Reloj simulado de la ciudad: TICKS_POR_HORA ticks = 1 hora; el día arranca a HORA_INICIAL.
+    // Lo avanza el generador de incidentes, así que se detiene con la pausa. La predicción y
+    // el historial usan esta hora (no la del reloj del sistema).
+    static constexpr int TICKS_POR_HORA = 10;
+    static constexpr int HORA_INICIAL = 6;
+    void avanzarReloj(int ticks);
+    int horaSimulada() const;
     void setTickMs(int ms);
     void notificarUnidadLibre();
     void registrarIncidenteAtendido(const Incidente& incidente);
@@ -91,4 +98,5 @@ private:
     int m_tickMs = 500;
     bool m_reubicacionPreventiva = false;
     bool m_pausada = false;
+    std::atomic<long> m_ticksReloj{0};
 };

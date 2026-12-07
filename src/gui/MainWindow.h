@@ -45,6 +45,7 @@ private:
     std::shared_ptr<IObserver> m_observer;
 
     std::unique_ptr<GeneradorIncidentes> m_generador;
+    int m_ultimaFranja = -1;  // para avisar en el log cuando cambia la franja horaria
     QTimer* m_timerSimulacion = nullptr;
     bool m_simulacionIniciada = false;
     bool m_simulacionPausada = false;

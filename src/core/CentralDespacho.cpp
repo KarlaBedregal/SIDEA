@@ -16,10 +16,6 @@ namespace {
 // Zonas de mayor riesgo que cubre la reubicación preventiva (máx. 1 unidad por tipo en cada una).
 constexpr int ZONAS_REUBICACION = 2;
 
-int horaActual() {
-    return static_cast<int>(std::chrono::duration_cast<std::chrono::hours>(
-        std::chrono::system_clock::now().time_since_epoch()).count() % 24);
-}
 }
 
 CentralDespacho::~CentralDespacho() { detener(); }
@@ -65,7 +61,7 @@ void CentralDespacho::recibirIncidente(std::shared_ptr<Incidente> incidente) {
         if (incidente->estaAtendido() || std::any_of(m_registros.begin(), m_registros.end(),
             [&](const auto& r) { return r.incidente->getId() == incidente->getId(); }))
             throw std::invalid_argument("Incidente atendido o identificador duplicado");
-        m_historial.registrar(incidente->getNodoUbicacion(), incidente->getTipo(), horaActual());
+        m_historial.registrar(incidente->getNodoUbicacion(), incidente->getTipo(), horaSimulada());
         m_registros.push_back({incidente, {}, false});
         m_cola.push_back(std::move(incidente));
         ++m_revision;
@@ -254,7 +250,7 @@ void CentralDespacho::reubicarUnidades() {
     static const MapaArequipa mapa;
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_reubicacionPreventiva) return;
-    const auto zonas = ModeloPrediccion(m_historial, mapa).topZonas(ZONAS_REUBICACION, horaActual());
+    const auto zonas = ModeloPrediccion(m_historial, mapa).topZonas(ZONAS_REUBICACION, horaSimulada());
     if (zonas.empty()) return;
 
     std::vector<std::shared_ptr<Unidad>> candidatas;
@@ -366,7 +362,16 @@ void CentralDespacho::reiniciar() {
     m_estrategia.reset();
     m_registros.clear();
     m_reubicacionPreventiva = false;
+    m_ticksReloj = 0;
     ++m_revision;
+}
+
+void CentralDespacho::avanzarReloj(int ticks) {
+    if (ticks > 0) m_ticksReloj += ticks;
+}
+
+int CentralDespacho::horaSimulada() const {
+    return static_cast<int>((HORA_INICIAL + m_ticksReloj.load() / TICKS_POR_HORA) % 24);
 }
 
 int CentralDespacho::totalIncidentesAtendidos() const {

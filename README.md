@@ -18,7 +18,7 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 
 1. Compila y ejecuta el proyecto (ver sección **Compilar**). En la ventana principal verás el mapa de Arequipa con los 20 nodos y las ocho unidades en sus bases.
 2. Elige la estrategia de despacho: **Más Cercana**, **Prioridad** o **Balance de Carga**.
-3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks. Las unidades salen animadas hacia el nodo del incidente.
+3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks. Las unidades salen animadas hacia el nodo del incidente. Arriba a la izquierda del mapa se ve la **hora simulada** (10 ticks = 1 hora; el día empieza a las 06:00) y el log avisa cada cambio de franja.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
 5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
 6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona.
@@ -76,6 +76,27 @@ Resultados del escenario reproducible (24 incidentes, 8 unidades, demanda concen
 ```bash
 ./build/SIDEA_comparar > docs/comparacion_prediccion.csv
 ```
+
+---
+
+### Predicción de zonas de riesgo
+
+La ciudad simulada tiene un **patrón de demanda por franja horaria** (`PatronDemanda`): el 70 % de los incidentes cae en dos distritos "calientes" de la franja y el resto en cualquier distrito. Los distritos son ilustrativos, no estadísticas oficiales:
+
+| Franja | Horas | Zonas calientes | Tipo típico |
+|---|---|---|---|
+| Madrugada | 0–5 | Mariano Melgar, Jacobo Hunter | Robo |
+| Mañana | 6–11 | Cerro Colorado, Paucarpata | Accidente |
+| Tarde | 12–17 | José Luis Bustamante, Miraflores | Urgencia médica |
+| Noche | 18–23 | Centro Histórico, Alto Selva Alegre | Robo / incendio |
+
+La central **no conoce** ese patrón: guarda cada incidente con su distrito y hora simulada en `HistorialIncidentes`, y `ModeloPrediccion` calcula el riesgo de cada distrito para la hora actual:
+
+```
+riesgo(zona, h) = [0.1 × incidentes en la zona + 0.9 × incidentes en la zona entre h-1 y h+1] / total
+```
+
+El primer día simulado el modelo aprende; desde el segundo anticipa la franja: en 200 simulaciones con semillas distintas acierta las dos zonas calientes en el 97 % de las horas centrales de cada franja (test `ElModeloRedescubreLasZonasCalientesDeCadaFranja`). Las 3 zonas de mayor riesgo se dibujan en rojo y la reubicación preventiva usa las 2 primeras.
 
 ---
 
@@ -137,6 +158,14 @@ cmake --build build
 .\build\SIDEA.exe
 ```
 
+Para abrir `SIDEA.exe` con doble clic o desde otra terminal (sin Qt en el PATH), copia junto al ejecutable las DLL que necesita. Si no, Windows muestra "no se encontró Qt6Charts.dll":
+```powershell
+C:\Qt\6.12.1\mingw_64\bin\windeployqt.exe --no-translations --no-compiler-runtime build\SIDEA.exe
+Copy-Item C:\Qt\Tools\mingw1510_64\bin\libgcc_s_seh-1.dll, C:\Qt\Tools\mingw1510_64\bin\libstdc++-6.dll, C:\Qt\Tools\mingw1510_64\bin\libwinpthread-1.dll build\
+# windeployqt solo copia qwindows: SIDEA_capturas (modo offscreen) necesita también este plugin
+Copy-Item C:\Qt\6.12.1\mingw_64\plugins\platforms\qoffscreen.dll build\platforms\
+```
+
 **Qt Creator:** `File → Open File or Project → CMakeLists.txt`. Qt Creator detecta el proyecto CMake automáticamente y ofrece configurarlo con el kit de Qt6 instalado.
 
 ### Correr tests
@@ -147,7 +176,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 
 En PowerShell: `$env:QT_QPA_PLATFORM="offscreen"; ctest --test-dir build --output-on-failure`.
 
-76 tests: 71 de lógica (core, estrategias, threading, predicción, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 72 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
+83 tests: 78 de lógica (core, estrategias, threading, predicción horaria, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 79 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
 
 ---
 

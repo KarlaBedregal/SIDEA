@@ -1,6 +1,6 @@
 #include "GeneradorIncidentes.h"
 #include "core/CentralDespacho.h"
-#include "core/IncidenteFactory.h"
+#include "PatronDemanda.h"
 #include <chrono>
 #include "graph/MapaArequipa.h"
 #include <algorithm>
@@ -71,7 +71,10 @@ void GeneradorIncidentes::bucleGeneracion() {
             continue;
         }
         if (!m_activo || m_pausado) continue;
-        auto inc = IncidenteFactory::crearAleatorio(m_contadorId++, m_nodoMax);
+        // El generador es el reloj de la ciudad: avanza la hora y crea el incidente según
+        // el patrón de demanda de esa hora (zonas calientes por franja).
+        m_central.avanzarReloj(TICKS_POR_INCIDENTE);
+        auto inc = PatronDemanda::generar(m_contadorId++, m_central.horaSimulada(), m_nodoMax, m_rng);
         lock.unlock();
         m_central.recibirIncidente(inc);
         lock.lock();

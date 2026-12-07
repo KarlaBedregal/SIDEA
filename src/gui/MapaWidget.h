@@ -27,6 +27,7 @@ public:
     void setUnidades(const std::vector<std::shared_ptr<Unidad>>& unidades);
     void setIncidentes(const std::vector<std::shared_ptr<Incidente>>& incidentes);
     void setZonasRiesgo(const std::vector<PrediccionZona>& zonas);
+    void setHoraSimulada(int hora, const QString& franja);
     void cargarMapaFondo(const QString& ruta, double latNW, double lonNW, double latSE, double lonSE);
     void setDuracionMovimiento(int ms);
     void actualizar();
@@ -74,6 +75,7 @@ private:
     std::vector<std::shared_ptr<Unidad>> m_unidades;
     std::vector<std::shared_ptr<Incidente>> m_incidentes;
     std::vector<PrediccionZona> m_zonasRiesgo;
+    QString m_textoHora;  // "08:00 · mañana"
     std::unordered_map<int, AnimacionUnidad> m_animaciones;
     QTimer* m_timerAnimacion = nullptr;
     int m_nodoSobrevolado = -1;

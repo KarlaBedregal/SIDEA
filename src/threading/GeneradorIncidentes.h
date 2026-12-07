@@ -4,6 +4,7 @@
 #include <chrono>
 #include <mutex>
 #include <condition_variable>
+#include <random>
 
 class CentralDespacho;
 
@@ -22,6 +23,8 @@ public:
     bool estaActivo() const;
     bool estaPausado() const;
     int totalGenerados() const;
+    // Cada incidente nace cada TICKS_POR_INCIDENTE ticks (MainWindow: intervalo = vel × 3).
+    static constexpr int TICKS_POR_INCIDENTE = 3;
 
 private:
     void bucleGeneracion();
@@ -36,4 +39,5 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;
     std::atomic<int> m_contadorId{0};
+    std::mt19937 m_rng{std::random_device{}()};  // solo lo usa el hilo generador
 };
