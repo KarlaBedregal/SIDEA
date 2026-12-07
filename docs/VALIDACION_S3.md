@@ -9,12 +9,11 @@ Comprobado el 25 de noviembre de 2026 en Windows, con Qt 6.12.0 y MinGW GCC 13.1
 - Capturas reales de widgets Qt revisadas en `docs/capturas/`, generadas por `SIDEA_capturas` con fuente Arial explícita en modo offscreen.
 - `SIDEA_comparar` completa 24/24 incidentes en cada una de seis ejecuciones independientes. El CSV y la tabla del README coinciden.
 
-## Particularidades de este entorno
+## Notas de entorno
 
-CMake pudo configurar el proyecto con Qt y GoogleTest local, pero su etapa automática de generación falló al crear subprocesos (`libuv process spawn failed: operation not permitted`) y al interpretar la ruta con tildes desde MinGW Make. La compilación y ejecución local se verificaron invocando directamente `moc`, `uic`, `rcc`, GCC y el enlazador desde Python, con las listas de fuentes de los mismos `CMakeLists.txt`.
+- En Windows, MinGW Make falla con rutas que contienen espacios o tildes. `tools/verificar_cmake.ps1` copia las fuentes a una carpeta temporal sin esos caracteres, configura y compila con CMake, ejecuta CTest, el comparador y las capturas, y deja un registro en `build/verificacion-cmake-*.log`. Alternativa directa: generar con Ninja (ver README).
+- El CI (`.github/workflows/ci.yml`) compila aplicación, tests de GUI y utilidades con CMake en Ubuntu en cada pull request a `develop` y `main`.
 
-Se repitió la comprobación normal en `build/verificacion` y persistieron ambos errores. Se añadió `tools/verificar_cmake.ps1` para ejecutarla desde PowerShell normal de Windows: copia las fuentes a una carpeta temporal sin tildes, configura y compila con CMake, ejecuta CTest, el comparador y las capturas, y guarda un registro en `build/verificacion-cmake-*.log`. El usuario ejecutó el script correctamente; el registro `build/verificacion-cmake-20261125-153729.log` confirma `COMPROBACION CORRECTA`.
+## Actualización — 7 de diciembre de 2026
 
-El script de esa verificación y los resultados XML permanecen en `build/manual_build.py` y `build/manual/`; son artefactos locales ignorados por Git. El ejecutable `build/manual/SIDEA.exe` incluye en esa carpeta sus DLL de ejecución y los plugins de plataforma para poder abrirlo localmente. La configuración de CI se amplió para compilar aplicación, tests de GUI y utilidades mediante CMake en Ubuntu; ese CI remoto no se ha ejecutado desde esta sesión.
-
-La carpeta `.git` tiene permiso de solo lectura para el agente. El usuario creó `feature/S3-B2-S3-B6-fernando` desde `origin/develop` y recuperó los cambios mediante stash. Se combinaron las declaraciones de `CentralDespacho.h` y la predicción positiva con desempate por nodo de `ModeloPrediccion.cpp`, y se eliminó una definición duplicada de `getIncidentesPendientes()` producida por la combinación automática. El ciclo de hilos de la ventana usa la central como única dueña de los simuladores. La resolución debe registrarse con `git add` desde la terminal del usuario antes del commit.
+Revisión final en Windows con Qt 6.12.1 y MinGW GCC 15.1 (Ninja y `tools/verificar_cmake.ps1`): **76 pruebas aprobadas** (71 de lógica + 5 de GUI; 72 entradas en CTest). Cambios desde S3: compilación portable en Windows (`gmtime_r`), historial sin duplicados, reubicación repartida por zona y tipo, pausa real de las unidades, estadísticas de respuesta y % de uso, mapa georreferenciado (Web Mercator) con íconos, zoom y desplazamiento. Ver el historial de commits de la rama `fix/revision-final`.

@@ -30,9 +30,12 @@ package "core" {
     # m_nodoActual : int
     # m_incidenteActual : shared_ptr<Incidente>
     - m_reubicando : bool
+    - m_ticksTotales : long
+    - m_ticksOcupados : long
     - m_mutex : recursive_mutex
     + tick()
     + estaLibre() : bool
+    + getPorcentajeUso() : double
     + asignarIncidente(inc) : bool
     + reubicar(destino) : bool
     + cancelarReubicacion()
@@ -57,10 +60,13 @@ package "core" {
     - m_cv : condition_variable
     - m_cola : vector<shared_ptr<Incidente>>
     - m_reubicacionPreventiva : bool
+    - m_pausada : bool
     {static} + instancia() : CentralDespacho&
     + registrarUnidad(unidad)
     + recibirIncidente(incidente)
     + iniciar()
+    + pausar()
+    + reanudar()
     + detener()
     + reiniciar()
     + procesarCola()
@@ -69,6 +75,7 @@ package "core" {
     + setReubicacionPreventiva(activa)
     + reubicarUnidades()
     + comparacionPrediccion()
+    + tiemposRespuesta() : vector<double>
     - despacharUno() : bool
     - bucleConsumo()
   }
@@ -127,6 +134,7 @@ package "graph" {
   class DatosVia <<struct>>
   class PosicionNodo <<struct>>
   class MapaArequipa {
+    {static} + proyectar(lat, lon) : PosicionNodo
     + grafo() : const Grafo<DatosVia>&
     + posicion(nodo) : PosicionNodo
     + nombreZona(nodo) : string
@@ -205,6 +213,7 @@ package "gui" {
     + marcarIniciado()
     + marcarPausado()
     + marcarDetenido()
+    + reiniciarOpciones()
   }
   class MapaWidget <<QWidget>> {
     + setUnidades(unidades)
@@ -212,6 +221,14 @@ package "gui" {
     + setZonasRiesgo(zonas)
     + cargarMapaFondo(ruta, latNW, lonNW, latSE, lonSE)
     + setDuracionMovimiento(ms)
+    + zoom() : qreal
+    + restablecerVista()
+    # wheelEvent(QWheelEvent*)
+    # mousePressEvent / mouseMoveEvent / mouseDoubleClickEvent
+    - m_zoom : qreal
+    - m_pan : QPointF
+    - grafoAPixel(punto, t) : QPointF
+    - icono(nombre) : const QPixmap&
     - dibujarFondo(QPainter&)
     - dibujarIncidentes(QPainter&)
     - dibujarUnidades(QPainter&)

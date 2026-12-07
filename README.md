@@ -18,23 +18,23 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 
 1. Compila y ejecuta el proyecto (ver sección **Compilar**). En la ventana principal verás el mapa de Arequipa con los 20 nodos y las ocho unidades en sus bases.
 2. Elige la estrategia de despacho: **Más Cercana**, **Prioridad** o **Balance de Carga**.
-3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada dos ticks. Las unidades salen animadas hacia el nodo del incidente.
+3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks. Las unidades salen animadas hacia el nodo del incidente.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
 5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
 6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona.
-7. El panel de estadísticas muestra incidentes atendidos por unidad y la comparación entre estrategias. Puedes exportar los resultados en CSV.
+7. El panel de estadísticas muestra el tiempo promedio de respuesta, los incidentes atendidos y pendientes y, por unidad, los atendidos y el **% de uso** (porcentaje de ticks en que estuvo ocupada). **Exportar resumen** guarda esos datos en un `.txt`. La comparación entre estrategias se obtiene con `SIDEA_comparar` (ver más abajo).
 
 ---
 
 ### Capturas reales
 
-Mapa animado con íconos de los cuatro tipos de incidente y las ocho unidades desplegadas:
+Mapa georreferenciado con los cuatro tipos de incidente pendientes y las ocho unidades en sus bases:
 
-![Incidentes pendientes e íconos de las ocho unidades](docs/capturas/incidentes.png)
+![Incidentes pendientes y ocho unidades en sus bases](docs/capturas/incidentes.png)
 
-Panel de estadísticas con comparación por estrategia y reubicación preventiva activada:
+Después de atender ocho incidentes con la reubicación preventiva activada: una unidad de cada tipo cubre cada una de las dos zonas de mayor riesgo (dibujadas en abanico) y el panel muestra el tiempo de respuesta y el % de uso:
 
-![Reubicación activada y comparación de resultados](docs/capturas/comparacion.png)
+![Reubicación preventiva y estadísticas tras atender incidentes](docs/capturas/comparacion.png)
 
 Para regenerar las capturas:
 
@@ -119,11 +119,11 @@ cmake --build build --parallel
 ./build/SIDEA
 ```
 
-**Windows (Qt MinGW):**
+**Windows (Qt MinGW):** en el instalador de Qt marca *Qt 6.12.1 → MinGW 64-bit*, *Additional Libraries → Qt Charts* (si no aparece, activa el filtro *Deprecated*) y, en *Build Tools*, MinGW 15.1, CMake y Ninja. Qt 6.12.1 está compilado con GCC 15.1, así que usa `mingw1510_64`. Se recomienda Ninja porque tolera rutas con espacios.
 ```powershell
-$env:Path = "C:\Qt\Tools\CMake_64\bin;C:\Qt\Tools\mingw1310_64\bin;C:\Qt\6.12.0\mingw_64\bin;" + $env:Path
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
-cmake --build build --parallel 4
+$env:Path = "C:\Qt\Tools\mingw1510_64\bin;C:\Qt\Tools\Ninja;C:\Qt\Tools\CMake_64\bin;C:\Qt\6.12.1\mingw_64\bin;" + $env:Path
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/mingw_64
+cmake --build build
 .\build\SIDEA.exe
 ```
 
@@ -132,10 +132,12 @@ cmake --build build --parallel 4
 ### Correr tests
 
 ```bash
-ctest --test-dir build --output-on-failure
+QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 ```
 
-67 tests: lógica de core, estrategias, threading, predicción y GUI en modo offscreen.
+En PowerShell: `$env:QT_QPA_PLATFORM="offscreen"; ctest --test-dir build --output-on-failure`.
+
+76 tests: 71 de lógica (core, estrategias, threading, predicción, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 72 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
 
 ---
 

@@ -1,6 +1,7 @@
 param(
-    [string]$QtRoot = 'C:\Qt\6.12.0\mingw_64',
-    [string]$ToolchainRoot = 'C:\Qt\Tools\mingw1310_64',
+    # Qt 6.12.1 está compilado con GCC 15.1: usar la toolchain mingw1510_64 que trae el instalador.
+    [string]$QtRoot = 'C:\Qt\6.12.1\mingw_64',
+    [string]$ToolchainRoot = 'C:\Qt\Tools\mingw1510_64',
     [string]$CMakeRoot = 'C:\Qt\Tools\CMake_64'
 )
 
