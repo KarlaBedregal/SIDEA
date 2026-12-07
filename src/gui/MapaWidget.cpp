@@ -12,6 +12,8 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QRectF>
+#include <QPolygonF>
+#include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -111,6 +113,7 @@ void MapaWidget::wheelEvent(QWheelEvent* event) {
 }
 
 void MapaWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) m_inicioClic = event->position();
     if (event->button() == Qt::LeftButton && m_zoom > ZOOM_MIN) {
         m_arrastrando = true;
         m_ultimoArrastre = event->position();
@@ -123,6 +126,14 @@ void MapaWidget::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && m_arrastrando) {
         m_arrastrando = false;
         unsetCursor();
+    }
+    // Un clic (sin arrastre) selecciona la unidad bajo el cursor; en un lugar vacío, la deselecciona.
+    if (event->button() == Qt::LeftButton) {
+        const QPointF d = event->position() - m_inicioClic;
+        if (d.x() * d.x() + d.y() * d.y() <= 16.0) {
+            m_unidadSeleccionada = unidadEn(event->position());
+            actualizar();
+        }
     }
     QWidget::mouseReleaseEvent(event);
 }
@@ -163,8 +174,9 @@ void MapaWidget::setZonasRiesgo(const std::vector<PrediccionZona>& zonas) {
     actualizar();
 }
 
-void MapaWidget::setHoraSimulada(int hora, const QString& franja) {
+void MapaWidget::setHoraSimulada(int hora, const QString& franja, const QString& proxima) {
     m_textoHora = QStringLiteral("%1:00 · %2").arg(hora, 2, 10, QChar('0')).arg(franja);
+    m_textoProxima = proxima;
     actualizar();
 }
 
@@ -176,7 +188,10 @@ void MapaWidget::paintEvent(QPaintEvent*) {
     dibujarFondo(p);
     dibujarGrafo(p);
     dibujarIncidentes(p);
+    dibujarSeleccion(p);   // la ruta va debajo de las unidades
     dibujarUnidades(p);
+    dibujarPanelPrediccion(p);
+    dibujarLeyenda(p);
     dibujarAyudaVista(p);
 }
 
@@ -333,22 +348,6 @@ void MapaWidget::dibujarGrafo(QPainter& p) {
         p.drawText(QRectF(x, y, aw + 2.0, ah), Qt::AlignLeft | Qt::AlignVCenter, nombre);
     }
 
-    if (!m_zonasRiesgo.empty() || !m_textoHora.isEmpty()) {
-        const QString leyenda = m_textoHora.isEmpty()
-            ? QStringLiteral("● Zonas de mayor riesgo (historial)")
-            : QStringLiteral("Hora %1   ● Zonas de mayor riesgo").arg(m_textoHora);
-        QFont fBold(QStringLiteral("Sans Serif"), 8);
-        fBold.setBold(true);
-        p.setFont(fBold);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(255, 255, 255, 180));
-        const qreal ancho = QFontMetricsF(fBold).horizontalAdvance(leyenda) + 12;
-        p.drawRoundedRect(QRectF(limites.left() + 6, limites.top() + 4, ancho, 20), 3, 3);
-        p.setPen(QColor("#8F2525"));
-        p.setBrush(Qt::NoBrush);
-        p.drawText(QRectF(limites.left() + 10, limites.top() + 5, ancho, 18),
-                   Qt::AlignLeft | Qt::AlignVCenter, leyenda);
-    }
 }
 
 const QPixmap& MapaWidget::icono(const QString& nombre) const {
@@ -369,6 +368,46 @@ QString nombreIconoIncidente(TipoIncidente tipo) {
     return {};
 }
 constexpr qreal PI = 3.14159265358979323846;
+
+// Color del aro según el tipo de unidad (mismo en el mapa, la leyenda y la ruta seleccionada).
+QColor colorUnidad(const std::string& tipo) {
+    if (tipo == "Ambulancia") return QColor("#D64545");
+    if (tipo == "Bombero") return QColor("#E67E22");
+    if (tipo == "Serenazgo") return QColor("#2864A5");
+    return QColor("#2E86AB");
+}
+
+// Caja blanca semitransparente con varias líneas de texto; la primera en negrita y color.
+void dibujarCaja(QPainter& p, const QPointF& esquina, const QStringList& lineas,
+                 const QColor& colorTitulo, bool anclarDerecha = false) {
+    QFont normal(QStringLiteral("Sans Serif"), 8);
+    QFont negrita = normal;
+    negrita.setBold(true);
+    const QFontMetricsF mn(normal), mb(negrita);
+    qreal ancho = 0;
+    for (int i = 0; i < lineas.size(); ++i)
+        ancho = std::max(ancho, (i == 0 ? mb : mn).horizontalAdvance(lineas[i]));
+    const qreal alto = mn.height() + 2;
+    QRectF caja(esquina, QSizeF(ancho + 14, alto * lineas.size() + 8));
+    if (anclarDerecha) caja.moveRight(esquina.x());
+    p.setPen(QPen(QColor(0, 0, 0, 40), 1));
+    p.setBrush(QColor(255, 255, 255, 215));
+    p.drawRoundedRect(caja, 4, 4);
+    for (int i = 0; i < lineas.size(); ++i) {
+        p.setFont(i == 0 ? negrita : normal);
+        p.setPen(i == 0 ? colorTitulo : QColor("#17324D"));
+        p.drawText(QRectF(caja.left() + 7, caja.top() + 4 + i * alto, ancho + 2, alto),
+                   Qt::AlignLeft | Qt::AlignVCenter, lineas[i]);
+    }
+}
+
+QString textoEstado(const std::string& estado, bool enMovimiento) {
+    if (estado == "EnRuta") return QStringLiteral("en ruta al incidente");
+    if (estado == "Atendiendo") return QStringLiteral("atendiendo");
+    if (estado == "Regresando") return QStringLiteral("regresando a su base");
+    if (estado == "Libre" && enMovimiento) return QStringLiteral("libre, reubicándose (prevención)");
+    return QString::fromStdString(estado).toLower();
+}
 }
 
 void MapaWidget::dibujarIncidentes(QPainter& p) {
@@ -436,16 +475,20 @@ void MapaWidget::dibujarUnidades(QPainter& p) {
         }
     }
     // 3) Dibujo: disco blanco con aro del color del tipo + ícono PNG (letra como respaldo).
+    m_centrosUnidades.clear();
     for (std::size_t i = 0; i < m_unidades.size(); ++i) {
         const auto& unidad = m_unidades[i];
         if (!unidad) continue;
         const QPointF centro = centros[i];
+        m_centrosUnidades[unidad->getId()] = centro;
+        if (unidad->getId() == m_unidadSeleccionada) {  // halo de selección
+            p.setPen(QPen(QColor("#FFD000"), 3.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(centro, 16.0, 16.0);
+        }
 
-        QColor color("#2E86AB");
         const std::string tipo = unidad->getTipoUnidad();
-        if (tipo == "Ambulancia") color = QColor("#D64545");
-        else if (tipo == "Bombero") color = QColor("#E67E22");
-        else if (tipo == "Serenazgo") color = QColor("#2864A5");
+        const QColor color = colorUnidad(tipo);
 
         // Sombra
         p.setPen(Qt::NoPen);
@@ -490,4 +533,141 @@ void MapaWidget::avanzarAnimacion() {
             anim.progreso = std::min(1.0, anim.progreso + inc);
     }
     actualizar();
+}
+
+void MapaWidget::dibujarPanelPrediccion(QPainter& p) {
+    if (m_textoHora.isEmpty() && m_zonasRiesgo.empty()) return;
+    p.save();
+    QStringList lineas;
+    lineas << (m_textoHora.isEmpty() ? QStringLiteral("Predicción de riesgo")
+                                     : QStringLiteral("Hora simulada %1").arg(m_textoHora));
+    if (!m_textoProxima.isEmpty()) lineas << QStringLiteral("Próxima franja: %1").arg(m_textoProxima);
+    if (m_zonasRiesgo.empty()) {
+        lineas << QStringLiteral("Riesgo: aún sin historial");
+    } else {
+        lineas << QStringLiteral("Zonas de mayor riesgo (círculos rojos):");
+        for (std::size_t i = 0; i < m_zonasRiesgo.size(); ++i)
+            lineas << QStringLiteral("  %1. %2 — %3 %")
+                          .arg(i + 1)
+                          .arg(QString::fromStdString(m_mapa.nombreZona(m_zonasRiesgo[i].nodo)))
+                          .arg(m_zonasRiesgo[i].probabilidad * 100.0, 0, 'f', 0);
+    }
+    const QRectF limites(contentsRect());
+    dibujarCaja(p, limites.topLeft() + QPointF(6, 4), lineas, QColor("#8F2525"));
+    p.restore();
+}
+
+void MapaWidget::dibujarLeyenda(QPainter& p) {
+    p.save();
+    const QRectF limites(contentsRect());
+    const qreal fila = 17.0, ancho = 250.0;
+    const QRectF caja(limites.left() + 6, limites.bottom() - 30 - (5 * fila + 10), ancho, 5 * fila + 10);
+    p.setPen(QPen(QColor(0, 0, 0, 40), 1));
+    p.setBrush(QColor(255, 255, 255, 215));
+    p.drawRoundedRect(caja, 4, 4);
+
+    QFont negrita(QStringLiteral("Sans Serif"), 8);
+    negrita.setBold(true);
+    const QFont normal(QStringLiteral("Sans Serif"), 8);
+    const auto texto = [&](qreal x, qreal y, const QString& s, bool titulo = false) {
+        p.setFont(titulo ? negrita : normal);
+        p.setPen(QColor("#17324D"));
+        p.drawText(QRectF(x, y - fila / 2, 110, fila), Qt::AlignLeft | Qt::AlignVCenter, s);
+    };
+    const qreal x1 = caja.left() + 8, x2 = caja.left() + 128;
+    qreal y = caja.top() + 5 + fila / 2;
+    texto(x1, y, QStringLiteral("Incidentes"), true);
+    texto(x2, y, QStringLiteral("Unidades"), true);
+
+    const std::pair<TipoIncidente, QString> incidentes[] = {
+        {TipoIncidente::INCENDIO, QStringLiteral("Incendio")},
+        {TipoIncidente::ACCIDENTE, QStringLiteral("Accidente")},
+        {TipoIncidente::ROBO, QStringLiteral("Robo")},
+        {TipoIncidente::URGENCIA_MEDICA, QStringLiteral("Urgencia médica")}};
+    const char* unidades[] = {"Ambulancia", "Bombero", "Serenazgo"};
+    for (int i = 0; i < 4; ++i) {
+        y += fila;
+        const QPointF c(x1 + 7, y);
+        QColor halo("#FF8C00");
+        halo.setAlpha(120);
+        p.setPen(QPen(QColor("#CC5500"), 1.2));
+        p.setBrush(halo);
+        p.drawEllipse(c, 7.0, 7.0);
+        const QPixmap& img = icono(nombreIconoIncidente(incidentes[i].first));
+        if (!img.isNull()) p.drawPixmap(QRectF(c.x() - 6, c.y() - 6, 12, 12), img, img.rect());
+        texto(x1 + 18, y, incidentes[i].second);
+
+        const QPointF cu(x2 + 7, y);
+        if (i < 3) {
+            p.setPen(QPen(colorUnidad(unidades[i]), 2.0));
+            p.setBrush(Qt::white);
+            p.drawEllipse(cu, 7.0, 7.0);
+            const QPixmap& iu = icono(QString::fromLatin1(unidades[i]).toLower());
+            if (!iu.isNull()) p.drawPixmap(QRectF(cu.x() - 5, cu.y() - 5, 10, 10), iu, iu.rect());
+            texto(x2 + 18, y, QString::fromLatin1(unidades[i]));
+        } else {
+            QColor riesgo("#D84343");
+            riesgo.setAlpha(70);
+            p.setPen(QPen(QColor("#B83232"), 1.5));
+            p.setBrush(riesgo);
+            p.drawEllipse(cu, 7.0, 7.0);
+            texto(x2 + 18, y, QStringLiteral("Zona de riesgo"));
+        }
+    }
+    p.restore();
+}
+
+int MapaWidget::unidadEn(const QPointF& pixel) const {
+    int elegida = -1;
+    qreal menor = 14.0 * 14.0;  // radio del disco dibujado + margen
+    for (const auto& [id, centro] : m_centrosUnidades) {
+        const QPointF d = pixel - centro;
+        const qreal dist2 = d.x() * d.x() + d.y() * d.y();
+        if (dist2 < menor) { menor = dist2; elegida = id; }
+    }
+    return elegida;
+}
+
+void MapaWidget::dibujarSeleccion(QPainter& p) {
+    if (m_unidadSeleccionada < 0) return;
+    const auto it = std::find_if(m_unidades.begin(), m_unidades.end(), [this](const auto& u) {
+        return u && u->getId() == m_unidadSeleccionada;
+    });
+    if (it == m_unidades.end()) { m_unidadSeleccionada = -1; return; }
+    const auto& unidad = *it;
+    const auto ruta = unidad->getRutaRestante();
+    const QColor color = colorUnidad(unidad->getTipoUnidad());
+    p.save();
+    // Ruta que le falta recorrer (Dijkstra), punteada, con el destino marcado.
+    if (ruta.size() > 1) {
+        QPolygonF linea;
+        const auto centro = m_centrosUnidades.find(unidad->getId());
+        linea << (centro != m_centrosUnidades.end() ? centro->second : nodoAPixel(ruta.front()));
+        for (std::size_t i = 1; i < ruta.size(); ++i) linea << nodoAPixel(ruta[i]);
+        p.setPen(QPen(QColor(255, 255, 255, 220), 6.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(linea);
+        p.setPen(QPen(color, 3.5, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(linea);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, 3.0));
+        p.drawEllipse(linea.back(), 11.0, 11.0);
+    }
+    QStringList lineas;
+    lineas << QStringLiteral("%1 · %2").arg(QString::fromStdString(unidad->getNombre()),
+                                             QString::fromStdString(unidad->getTipoUnidad()));
+    lineas << QStringLiteral("Estado: %1").arg(textoEstado(unidad->getEstadoNombre(), ruta.size() > 1));
+    if (ruta.size() > 1)
+        lineas << QStringLiteral("Destino: %1 (%2 tramos)")
+                      .arg(QString::fromStdString(m_mapa.nombreZona(ruta.back())))
+                      .arg(ruta.size() - 1);
+    else
+        lineas << QStringLiteral("En: %1").arg(QString::fromStdString(m_mapa.nombreZona(ruta.front())));
+    lineas << QStringLiteral("Base: %1").arg(QString::fromStdString(m_mapa.nombreZona(unidad->getNodoBase())));
+    lineas << QStringLiteral("Atendidos: %1 · uso %2 %")
+                  .arg(unidad->getIncidentesAtendidos())
+                  .arg(unidad->getPorcentajeUso(), 0, 'f', 0);
+    lineas << QStringLiteral("Clic en otro lugar para cerrar");
+    const QRectF limites(contentsRect());
+    dibujarCaja(p, QPointF(limites.right() - 6, limites.top() + 4), lineas, color, true);
+    p.restore();
 }

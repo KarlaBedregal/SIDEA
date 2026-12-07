@@ -27,7 +27,8 @@ public:
     void setUnidades(const std::vector<std::shared_ptr<Unidad>>& unidades);
     void setIncidentes(const std::vector<std::shared_ptr<Incidente>>& incidentes);
     void setZonasRiesgo(const std::vector<PrediccionZona>& zonas);
-    void setHoraSimulada(int hora, const QString& franja);
+    // proxima: texto de la próxima franja, p. ej. "noche a las 18:00".
+    void setHoraSimulada(int hora, const QString& franja, const QString& proxima = {});
     void cargarMapaFondo(const QString& ruta, double latNW, double lonNW, double latSE, double lonSE);
     void setDuracionMovimiento(int ms);
     void actualizar();
@@ -36,6 +37,10 @@ public:
     qreal zoom() const { return m_zoom; }
     QPointF desplazamiento() const { return m_pan; }
     void restablecerVista();
+
+    // Unidad seleccionada con clic (su ruta y datos se muestran en el mapa); -1 = ninguna.
+    int unidadSeleccionada() const { return m_unidadSeleccionada; }
+    QPointF pixelDeNodo(int nodo) const { return nodoAPixel(nodo); }  // para tests y ayudas
 
     static constexpr qreal ZOOM_MIN = 1.0;
     static constexpr qreal ZOOM_MAX = 4.0;  // más allá se pixela la imagen de fondo
@@ -61,6 +66,10 @@ private:
     void dibujarUnidades(QPainter& p);
     void dibujarIncidentes(QPainter& p);
     void dibujarAyudaVista(QPainter& p);
+    void dibujarPanelPrediccion(QPainter& p);  // hora, franja y top-3 zonas con %
+    void dibujarLeyenda(QPainter& p);          // qué significa cada ícono y color
+    void dibujarSeleccion(QPainter& p);        // ruta restante + ficha de la unidad elegida
+    int unidadEn(const QPointF& pixel) const;  // id de la unidad dibujada bajo ese píxel, o -1
     void avanzarAnimacion();
     void limitarDesplazamiento();
     QPointF nodoAPixel(int nodo) const;
@@ -76,6 +85,10 @@ private:
     std::vector<std::shared_ptr<Incidente>> m_incidentes;
     std::vector<PrediccionZona> m_zonasRiesgo;
     QString m_textoHora;  // "08:00 · mañana"
+    QString m_textoProxima;  // "tarde a las 12:00"
+    int m_unidadSeleccionada = -1;
+    QPointF m_inicioClic;  // para distinguir un clic de un arrastre
+    mutable std::unordered_map<int, QPointF> m_centrosUnidades;  // última posición dibujada
     std::unordered_map<int, AnimacionUnidad> m_animaciones;
     QTimer* m_timerAnimacion = nullptr;
     int m_nodoSobrevolado = -1;

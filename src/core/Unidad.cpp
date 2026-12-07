@@ -52,7 +52,9 @@ void Unidad::tick() {
         acabaDeLiberarse = !estabaLibre && estaLibre();
     }
     // La central puede tomar su propio mutex: avisar después de soltar el de Unidad.
-    if (acabaDeLiberarse) CentralDespacho::instancia().notificarUnidadLibre();
+    if (acabaDeLiberarse)
+        CentralDespacho::instancia().notificarUnidadLibre(
+            getNombre() + " disponible en " + m_mapa->nombreZona(getNodoActual()));
 }
 
 void Unidad::avanzarNodo(int nodo) {
@@ -88,6 +90,13 @@ double Unidad::getPorcentajeUso() const {
 bool Unidad::estaLibre() const {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return m_estado && m_estado->nombre() == "Libre" && !m_incidenteActual;
+}
+
+std::vector<int> Unidad::getRutaRestante() const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::vector<int> restante{m_nodoActual};
+    for (std::size_t i = m_indiceRuta; i < m_ruta.size(); ++i) restante.push_back(m_ruta[i]);
+    return restante;
 }
 
 std::string Unidad::getEstadoNombre() const {

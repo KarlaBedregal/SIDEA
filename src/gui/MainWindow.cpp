@@ -75,6 +75,14 @@ void MainWindow::configurarUI() {
     // Log panel: se agrega directamente al sidePanel (el contenedor del panel derecho)
     m_logPanel = new LogPanel(this);
     m_logPanel->setMaximumHeight(220);
+    // Cada línea del log lleva la hora SIMULADA (hh:mm): 1 tick = 60 / TICKS_POR_HORA minutos.
+    m_logPanel->setFuenteHora([] {
+        const auto& central = CentralDespacho::instancia();
+        const long minutos = central.ticksSimulados() % CentralDespacho::TICKS_POR_HORA * 60
+                             / CentralDespacho::TICKS_POR_HORA;
+        return QStringLiteral("%1:%2").arg(central.horaSimulada(), 2, 10, QChar('0'))
+                                        .arg(minutos, 2, 10, QChar('0'));
+    });
     auto* sideLayout = qobject_cast<QVBoxLayout*>(ui->sidePanel->layout());
     if (sideLayout) sideLayout->addWidget(m_logPanel);
 }
@@ -181,8 +189,18 @@ void MainWindow::onTickSimulacion() {
         m_mapaWidget->setUnidades(central.getUnidades());
         m_mapaWidget->setIncidentes(central.getIncidentesPendientes());
         const int hora = central.horaSimulada();  // reloj de la simulación, no del sistema
-        m_mapaWidget->setHoraSimulada(hora, QString::fromStdString(PatronDemanda::nombreFranja(hora)));
-        m_mapaWidget->setZonasRiesgo(central.zonasDeMayorRiesgo(3, hora));
+        const int inicioProxima = (PatronDemanda::franja(hora) + 1) * 6 % 24;
+        m_mapaWidget->setHoraSimulada(hora, QString::fromStdString(PatronDemanda::nombreFranja(hora)),
+            QStringLiteral("%1 a las %2:00")
+                .arg(QString::fromStdString(PatronDemanda::nombreFranja(inicioProxima)))
+                .arg(inicioProxima, 2, 10, QChar('0')));
+        // Riesgo normalizado: % del riesgo total de los 20 distritos a esta hora (suman 100 %).
+        auto zonas = central.zonasDeMayorRiesgo(MapaArequipa::compartido().totalNodos(), hora);
+        double total = 0.0;
+        for (const auto& z : zonas) total += z.probabilidad;
+        if (zonas.size() > 3) zonas.resize(3);
+        if (total > 0.0) for (auto& z : zonas) z.probabilidad /= total;
+        m_mapaWidget->setZonasRiesgo(zonas);
         const int franja = PatronDemanda::franja(hora);
         if (m_simulacionIniciada && franja != m_ultimaFranja && m_logPanel)
             m_logPanel->agregarEvento(QStringLiteral("● %1:00 — empieza la %2")
@@ -204,22 +222,31 @@ void MainWindow::onEventoDespacho(QString evento) {
     actualizarVista();
 
     if (m_logPanel) {
+        // Evento = "nombre" o "nombre|detalle" (ver CentralDespacho): el detalle es texto legible.
+        const QString nombre = evento.section('|', 0, 0);
+        const QString detalle = evento.section('|', 1);
         QString tipo = "info";
         QString texto = evento;
-        if (evento == "incidente_recibido") {
+        if (nombre == "incidente_recibido") {
             tipo = "incidente";
             const int pend = CentralDespacho::instancia().totalIncidentesPendientes();
-            texto = QStringLiteral("● Incidente recibido — cola: %1").arg(pend);
-        } else if (evento == "unidad_asignada") {
+            texto = detalle.isEmpty() ? QStringLiteral("● Incidente recibido — cola: %1").arg(pend)
+                                      : QStringLiteral("● Nuevo: %1 (cola %2)").arg(detalle).arg(pend);
+        } else if (nombre == "unidad_asignada") {
             tipo = "asignacion";
-            texto = QStringLiteral("● Unidad asignada al incidente");
-        } else if (evento == "unidad_libre") {
+            texto = detalle.isEmpty() ? QStringLiteral("● Unidad asignada al incidente")
+                                      : QStringLiteral("● Despacho: %1").arg(detalle);
+        } else if (nombre == "unidad_libre") {
             tipo = "libre";
-            texto = QStringLiteral("● Unidad regresó a base — disponible");
-        } else if (evento == "incidente_atendido") {
+            texto = detalle.isEmpty() ? QStringLiteral("● Unidad regresó a base — disponible")
+                                      : QStringLiteral("● %1").arg(detalle);
+        } else if (nombre == "incidente_atendido") {
             tipo = "atendido";
             const int atendidos = CentralDespacho::instancia().totalIncidentesAtendidos();
-            texto = QStringLiteral("● Incidente atendido — total: %1").arg(atendidos);
+            texto = detalle.isEmpty() ? QStringLiteral("● Incidente atendido — total: %1").arg(atendidos)
+                                      : QStringLiteral("● %1 (total %2)").arg(detalle).arg(atendidos);
+        } else if (nombre == "prediccion_actualizada") {
+            return;  // solo refresca la vista; no aporta al log
         }
         m_logPanel->agregarEvento(texto, tipo);
     }
@@ -233,7 +260,7 @@ void MainWindow::actualizarVista() {
     const int pendientes = central.totalIncidentesPendientes();
     for (int i = 0; i < atendidos;  ++i) stats.registrarIncidenteAtendido();
     for (int i = 0; i < pendientes; ++i) stats.registrarIncidentePendiente();
-    for (double t : central.tiemposRespuesta()) stats.registrarTiempoRespuesta(t);
+    for (const auto& [tick, t] : central.respuestasConTick()) stats.registrarRespuesta(tick, t);
     for (const auto& u : central.getUnidades()) {
         if (!u) continue;
         EstadisticaUnidad eu;
@@ -241,6 +268,7 @@ void MainWindow::actualizarVista() {
         eu.tipo   = u->getTipoUnidad();
         eu.incidentesAtendidos = u->getIncidentesAtendidos();
         eu.porcentajeUso = u->getPorcentajeUso();
+        eu.estado = u->getEstadoNombre();
         stats.agregarDatosUnidad(eu);
     }
     m_estadisticasWidget->actualizar(stats);

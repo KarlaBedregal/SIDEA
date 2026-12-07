@@ -13,6 +13,17 @@
 #include <stdexcept>
 
 namespace {
+// Los eventos del Observer son "nombre" o "nombre|detalle": el nombre identifica el evento y
+// el detalle es texto legible para el log (unidad, zona, tipo y prioridad).
+std::string conDetalle(const char* evento, const std::string& detalle) {
+    return std::string(evento) + '|' + detalle;
+}
+
+// "José Luis Bustamante — Urgencia médica, Crítica": la zona primero (es lo que se busca en el mapa).
+std::string describir(const Incidente& inc) {
+    return MapaArequipa::compartido().nombreZona(inc.getNodoUbicacion()) + " — " +
+           inc.tipoToString() + ", " + inc.prioridadToString();
+}
 // Zonas de mayor riesgo que cubre la reubicación preventiva (máx. 1 unidad por tipo en cada una).
 constexpr int ZONAS_REUBICACION = 2;
 
@@ -64,11 +75,11 @@ void CentralDespacho::recibirIncidente(std::shared_ptr<Incidente> incidente) {
         incidente->marcarRecepcion(m_ticksReloj.load());
         m_historial.registrar(incidente->getNodoUbicacion(), incidente->getTipo(), horaSimulada());
         m_registros.push_back({incidente, {}, false});
-        m_cola.push_back(std::move(incidente));
+        m_cola.push_back(incidente);
         ++m_revision;
     }
     m_cv.notify_one();
-    notificar("incidente_recibido");
+    notificar(conDetalle("incidente_recibido", describir(*incidente)));
     reubicarUnidades();
 }
 
@@ -87,6 +98,7 @@ void CentralDespacho::procesarCola() {
 
 bool CentralDespacho::despacharUno() {
     std::shared_ptr<Unidad> unidadAsignada;
+    std::shared_ptr<Incidente> incidenteAsignado;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         // Mantener FIFO para prioridades iguales. Un caso sin recurso compatible
@@ -117,11 +129,14 @@ bool CentralDespacho::despacharUno() {
             }
             m_cola.erase(std::find(m_cola.begin(), m_cola.end(), incidente));
             unidadAsignada = std::move(unidad);
+            incidenteAsignado = incidente;
             break;
         }
     }
     // Notificar fuera del lock para no bloquear a los observadores
-    if (unidadAsignada) notificar("unidad_asignada");
+    if (unidadAsignada)
+        notificar(conDetalle("unidad_asignada",
+            unidadAsignada->getNombre() + " → " + describir(*incidenteAsignado)));
     return static_cast<bool>(unidadAsignada);
 }
 
@@ -208,13 +223,13 @@ void CentralDespacho::setTickMs(int ms) {
 }
 
 // Llamado por EstadoRegresando::manejar() cuando la unidad llega a su nodo base (#7)
-void CentralDespacho::notificarUnidadLibre() {
+void CentralDespacho::notificarUnidadLibre(const std::string& detalle) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         ++m_revision;
     }
     m_cv.notify_one();
-    notificar("unidad_libre");
+    notificar(detalle.empty() ? std::string("unidad_libre") : conDetalle("unidad_libre", detalle));
     reubicarUnidades();
 }
 
@@ -310,6 +325,16 @@ std::vector<ResumenComparacion> CentralDespacho::comparacionPrediccion() const {
     return resultado;
 }
 
+std::vector<std::pair<long, double>> CentralDespacho::respuestasConTick() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    std::vector<std::pair<long, double>> resultado;
+    for (const auto& registro : m_registros) {
+        const double t = registro.incidente->tiempoRespuesta();
+        if (t >= 0.0) resultado.emplace_back(registro.incidente->tickRecepcion(), t);
+    }
+    return resultado;
+}
+
 std::vector<double> CentralDespacho::tiemposRespuesta() const {
     std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<double> tiempos;
@@ -330,10 +355,11 @@ std::vector<std::shared_ptr<Incidente>> CentralDespacho::getIncidentesPendientes
     return m_cola;
 }
 
-void CentralDespacho::registrarIncidenteAtendido(const Incidente&) {
+void CentralDespacho::registrarIncidenteAtendido(const Incidente& incidente, const std::string& unidad) {
     // El historial ya registró el incidente al recibirlo (recibirIncidente): la predicción
     // mide dónde OCURREN las emergencias. Registrarlo otra vez aquí lo contaría doble.
-    notificar("incidente_atendido");
+    notificar(conDetalle("incidente_atendido",
+        (unidad.empty() ? std::string() : unidad + " atendió ") + describir(incidente)));
 }
 
 std::vector<RegistroHistorial> CentralDespacho::getHistorialIncidentes() const {

@@ -28,6 +28,8 @@ public:
     int getNodoBase() const;
     bool estaLibre() const;
     std::string getEstadoNombre() const;
+    // Nodo actual + nodos que faltan de la ruta en curso (solo el actual si está detenida).
+    std::vector<int> getRutaRestante() const;
     int getIncidentesAtendidos() const;
     double getTiempoOcupado() const;
     // % de ticks en que la unidad estuvo ocupada (EnRuta/Atendiendo/Regresando).

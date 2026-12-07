@@ -25,6 +25,7 @@ void Incidente::marcarLlegada(long tick) {
 }
 
 double Incidente::tiempoRespuesta() const { return m_tiempoRespuesta.load(); }
+long Incidente::tickRecepcion() const { return m_tickRecepcion.load(); }
 
 std::string Incidente::tipoToString() const {
     switch (m_tipo) {

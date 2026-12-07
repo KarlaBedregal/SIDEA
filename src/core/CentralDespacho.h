@@ -53,8 +53,9 @@ public:
     int horaSimulada() const;
     long ticksSimulados() const;
     void setTickMs(int ms);
-    void notificarUnidadLibre();
-    void registrarIncidenteAtendido(const Incidente& incidente);
+    // detalle: texto legible para el log ("AMB-02 libre en Yanahuara"); vacío = sin detalle.
+    void notificarUnidadLibre(const std::string& detalle = {});
+    void registrarIncidenteAtendido(const Incidente& incidente, const std::string& unidad = {});
     void setReubicacionPreventiva(bool activa);
     void reiniciar();
     void reubicarUnidades();
@@ -67,6 +68,8 @@ public:
     std::vector<ResumenComparacion> comparacionPrediccion() const;
     // Segundos hasta la llegada de cada incidente que ya fue alcanzado por una unidad.
     std::vector<double> tiemposRespuesta() const;
+    // (tick de recepción, respuesta en ticks) de cada incidente con llegada: para graficar.
+    std::vector<std::pair<long, double>> respuestasConTick() const;
     int totalIncidentesPendientes() const;
     int totalIncidentesAtendidos() const;
     bool reubicacionPreventiva() const;

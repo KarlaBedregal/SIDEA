@@ -3,6 +3,8 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QFontDatabase>
+#include <QMouseEvent>
+#include <QTabWidget>
 #include <QTimer>
 #include <QWheelEvent>
 #include "gui/MainWindow.h"
@@ -10,6 +12,8 @@
 #include "core/CentralDespacho.h"
 #include "core/Incidente.h"
 #include "core/Unidad.h"
+#include "threading/PatronDemanda.h"
+#include <random>
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -41,6 +45,15 @@ int main(int argc, char** argv) {
             for (const auto& unidad : central.getUnidades()) unidad->tick();
         }
     };
+    // Clic (presionar + soltar) sobre el mapa, como lo haría el usuario.
+    const auto clic = [&](MapaWidget* mapa, const QPointF& pos) {
+        QMouseEvent pr(QEvent::MouseButtonPress, pos, mapa->mapToGlobal(pos), Qt::LeftButton,
+                       Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent re(QEvent::MouseButtonRelease, pos, mapa->mapToGlobal(pos), Qt::LeftButton,
+                       Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(mapa, &pr);
+        QApplication::sendEvent(mapa, &re);
+    };
     QTimer::singleShot(150, [&] {
         correcto &= window.grab().save(destino + "/incidentes.png");
         // Primer ciclo sin prevención, avanzando el mismo motor de estados.
@@ -50,6 +63,19 @@ int main(int argc, char** argv) {
     });
     QTimer::singleShot(900, [&] {
         correcto &= window.grab().save(destino + "/despacho.png");
+        // Seleccionar con clic la primera unidad en ruta: el mapa muestra su ruta Dijkstra y su ficha.
+        auto* mapa = window.findChild<MapaWidget*>();
+        mapa->grab();
+        for (const auto& u : central.getUnidades()) {
+            if (u->getEstadoNombre() != "EnRuta") continue;
+            const QPointF base = mapa->pixelDeNodo(u->getNodoActual());
+            for (int dx = -16; dx <= 16 && mapa->unidadSeleccionada() != u->getId(); dx += 4)
+                for (int dy = -16; dy <= 16 && mapa->unidadSeleccionada() != u->getId(); dy += 4)
+                    clic(mapa, base + QPointF(dx, dy));
+            break;
+        }
+        correcto &= mapa->unidadSeleccionada() >= 0 && window.grab().save(destino + "/seleccion.png");
+        clic(mapa, mapa->pixelDeNodo(17));  // clic en Yura (vacío): cierra la ficha
         avanzar(57);
         window.findChild<QCheckBox*>("reubicacionPreventiva")->setChecked(true);
         for (int i = 0; i < 4; ++i)
@@ -68,7 +94,23 @@ int main(int argc, char** argv) {
                 QApplication::sendEvent(mapa, &rueda);
             }
             correcto &= window.grab().save(destino + "/zoom.png");
-            app.exit(correcto ? 0 : 1);
+            // Dos días de demanda por franjas (semilla fija) para la pestaña "Respuesta".
+            for (int i = 0; i < 6; ++i) {
+                QWheelEvent rueda(cursor, mapa->mapToGlobal(cursor), QPoint(), QPoint(0, -120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(mapa, &rueda);
+            }
+            std::mt19937 rng(5);
+            for (int id = 3000; id < 3160; ++id) {
+                avanzar(3);
+                central.recibirIncidente(PatronDemanda::generar(id, central.horaSimulada(), 19, rng));
+            }
+            QMetaObject::invokeMethod(&window, "onTickSimulacion", Qt::DirectConnection);
+            window.findChild<QTabWidget*>()->setCurrentIndex(1);
+            QTimer::singleShot(300, [&] {
+                correcto &= window.grab().save(destino + "/respuesta.png");
+                app.exit(correcto ? 0 : 1);
+            });
         });
     });
     const int resultado = app.exec();

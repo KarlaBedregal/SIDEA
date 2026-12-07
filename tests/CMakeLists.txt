@@ -28,6 +28,7 @@ set(TEST_SOURCES
     test_productor_consumidor.cpp
     test_reubicacion.cpp
     test_prediccion_horaria.cpp
+    test_vista.cpp
 )
 
 add_executable(SIDEA_tests ${TEST_SOURCES})

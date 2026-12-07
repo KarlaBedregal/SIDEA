@@ -22,6 +22,7 @@ public:
     void marcarRecepcion(long tick);
     void marcarLlegada(long tick);
     double tiempoRespuesta() const;
+    long tickRecepcion() const;  // -1 si la central aún no lo recibió
     std::string tipoToString() const;
     std::string prioridadToString() const;
 

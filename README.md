@@ -18,11 +18,11 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 
 1. Compila y ejecuta el proyecto (ver sección **Compilar**). En la ventana principal verás el mapa de Arequipa con los 20 nodos y las ocho unidades en sus bases.
 2. Elige la estrategia de despacho: **Más Cercana**, **Prioridad** o **Balance de Carga**.
-3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks. Las unidades salen animadas hacia el nodo del incidente. Arriba a la izquierda del mapa se ve la **hora simulada** (10 ticks = 1 hora; el día empieza a las 06:00) y el log avisa cada cambio de franja.
+3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks. Las unidades salen animadas hacia el nodo del incidente. Arriba a la izquierda del mapa, el **panel de predicción** muestra la hora simulada (10 ticks = 1 hora; el día empieza a las 06:00), la próxima franja y las **3 zonas de mayor riesgo con su %** (porcentaje del riesgo total de los 20 distritos a esa hora). Abajo a la izquierda, una **leyenda** explica íconos y colores. El **log** usa la hora simulada y describe cada evento en lenguaje natural (p. ej. `Despacho: AMB-02 → Yura — Urgencia médica, Crítica`) y avisa cada cambio de franja.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
 5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
-6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona.
-7. El panel de estadísticas muestra el tiempo promedio de respuesta **en ticks** (desde que la central recibe el incidente hasta que llega la unidad; no depende de la velocidad y la pausa no cuenta), los incidentes atendidos y pendientes y, por unidad, los atendidos y el **% de uso** (porcentaje de ticks en que estuvo ocupada). **Exportar resumen** guarda esos datos en un `.txt`. La comparación entre estrategias se obtiene con `SIDEA_comparar` (ver más abajo).
+6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona. **Clic sobre una unidad** la resalta, dibuja punteada la **ruta de Dijkstra que le falta recorrer** y muestra una ficha (estado, destino, base, atendidos, % de uso); clic en un lugar vacío la cierra.
+7. El panel de estadísticas muestra el tiempo promedio de respuesta **en ticks** (desde que la central recibe el incidente hasta que llega la unidad; no depende de la velocidad y la pausa no cuenta), los incidentes atendidos y pendientes y, en la pestaña **Unidades**, el **estado** de cada unidad con color (Libre, En ruta, Atendiendo, Regresando), los atendidos y el **% de uso** (porcentaje de ticks en que estuvo ocupada). La pestaña **Respuesta** grafica la respuesta media por hora simulada, para ver si mejora a medida que el modelo aprende. **Exportar resumen** guarda esos datos en un `.txt`. La comparación entre estrategias se obtiene con `SIDEA_comparar` (ver más abajo).
 
 ---
 
@@ -44,7 +44,15 @@ Zoom 3.8× con la rueda del mouse sobre el centro: cada nodo cae sobre su distri
 
 ![Zoom sobre el centro de Arequipa](docs/capturas/zoom.png)
 
-Para regenerar las cuatro capturas (el segundo argumento, opcional, es una fuente TTF para el modo offscreen):
+Clic sobre una unidad en camino: su ruta restante (Dijkstra) se dibuja punteada y la ficha arriba a la derecha resume su estado; el log describe cada despacho:
+
+![Unidad seleccionada con su ruta y su ficha](docs/capturas/seleccion.png)
+
+Tras dos días simulados de demanda por franjas: el panel de predicción con el % de riesgo de cada zona y la pestaña **Respuesta** con la respuesta media por hora:
+
+![Panel de predicción y gráfico de respuesta por hora](docs/capturas/respuesta.png)
+
+Para regenerar las seis capturas (el segundo argumento, opcional, es una fuente TTF para el modo offscreen):
 
 ```bash
 QT_QPA_PLATFORM=offscreen ./build/SIDEA_capturas docs/capturas /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
@@ -188,7 +196,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 
 En PowerShell: `$env:QT_QPA_PLATFORM="offscreen"; ctest --test-dir build --output-on-failure`.
 
-87 tests: 82 de lógica (core, estrategias, threading, predicción horaria, reloj, reubicación y pausa) y 5 de GUI en modo offscreen. CTest muestra 83 entradas porque los 5 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
+92 tests: 85 de lógica (core, estrategias, threading, predicción horaria, reloj, reubicación, pausa y datos de la vista: eventos detallados, ruta restante y respuesta por hora) y 7 de GUI en modo offscreen (incluye seleccionar una unidad con clic y la tabla con la columna Estado). CTest muestra 86 entradas porque los 7 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`).
 
 ---
 

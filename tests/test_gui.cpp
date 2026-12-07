@@ -5,6 +5,8 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabWidget>
+#include <QTableWidget>
 #include <QThread>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -141,6 +143,44 @@ TEST(MainWindowGuiTest, InicioPausaReanudacionToggleYReinicio) {
         EXPECT_TRUE(central.comparacionPrediccion().empty());
     }
     central.reiniciar();
+}
+
+TEST(MapaGuiTest, ClicSeleccionaUnaUnidadYClicVacioLaDeselecciona) {
+    MapaArequipa mapa;
+    MapaWidget widget(mapa);
+    widget.resize(900, 650);
+    auto amb = std::make_shared<Ambulancia>(1, "AMB", 10);
+    widget.setUnidades({amb});
+    widget.grab();  // dibuja una vez: así el mapa conoce dónde quedó cada unidad
+    EXPECT_EQ(widget.unidadSeleccionada(), -1);
+    const QPointF sobreUnidad = widget.pixelDeNodo(10);
+    raton(widget, QEvent::MouseButtonPress, sobreUnidad, Qt::LeftButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseButtonRelease, sobreUnidad, Qt::LeftButton, Qt::NoButton);
+    EXPECT_EQ(widget.unidadSeleccionada(), 1);
+    widget.grab();  // con selección también dibuja sin errores
+    const QPointF vacio = widget.pixelDeNodo(17);  // Yura: sin unidades
+    raton(widget, QEvent::MouseButtonPress, vacio, Qt::LeftButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseButtonRelease, vacio, Qt::LeftButton, Qt::NoButton);
+    EXPECT_EQ(widget.unidadSeleccionada(), -1);
+}
+
+TEST(MainWindowGuiTest, TablaConEstadoYPestanaDeRespuesta) {
+    CentralDespacho::instancia().reiniciar();
+    {
+        MainWindow window;
+        QMetaObject::invokeMethod(&window, "onTickSimulacion", Qt::DirectConnection);
+        auto* tabla = window.findChild<QTableWidget*>();
+        ASSERT_NE(tabla, nullptr);
+        ASSERT_EQ(tabla->columnCount(), 5);
+        EXPECT_EQ(tabla->horizontalHeaderItem(2)->text(), "Estado");
+        ASSERT_EQ(tabla->rowCount(), 8);
+        EXPECT_EQ(tabla->item(0, 2)->text(), "Libre");
+        auto* pestanas = window.findChild<QTabWidget*>();
+        ASSERT_NE(pestanas, nullptr);
+        EXPECT_EQ(pestanas->count(), 2);
+        EXPECT_EQ(pestanas->tabText(1), "Respuesta");
+    }
+    CentralDespacho::instancia().reiniciar();
 }
 
 int main(int argc, char** argv) {
