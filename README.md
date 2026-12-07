@@ -58,7 +58,7 @@ Resultados del escenario reproducible (24 incidentes, 8 unidades, demanda concen
 | Más cercana | No | 24/24 | 2.250 |
 | Más cercana | Sí | 24/24 | 2.000 |
 | Prioridad | No | 24/24 | 3.250 |
-| Prioridad | Sí | 24/24 | 2.042 |
+| Prioridad | Sí | 24/24 | 2.542 |
 | Balance de carga | No | 24/24 | 3.083 |
 | Balance de carga | Sí | 24/24 | 2.042 |
 
