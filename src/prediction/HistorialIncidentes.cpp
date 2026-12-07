@@ -4,6 +4,20 @@
 #include <stdexcept>
 #include <ctime>
 
+namespace {
+// Conversión a UTC portable: gmtime_r es POSIX y no existe en el runtime de Windows,
+// donde la equivalente thread-safe es gmtime_s (con los argumentos invertidos).
+std::tm aUtc(std::time_t tiempo) {
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &tiempo);
+#else
+    gmtime_r(&tiempo, &utc);
+#endif
+    return utc;
+}
+}
+
 HistorialIncidentes::HistorialIncidentes(std::size_t capacidad)
     : m_capacidad(capacidad) {
     if (m_capacidad == 0) throw std::invalid_argument("La capacidad debe ser mayor que cero");
@@ -55,9 +69,7 @@ void HistorialIncidentes::exportarCSV(const std::string& ruta) const {
     if (!f) throw std::runtime_error("No se pudo abrir el archivo CSV");
     f << "timestamp,nodo,tipo,hora\n";
     for (const auto& r : registros) {
-        const auto tiempo = std::chrono::system_clock::to_time_t(r.timestamp);
-        std::tm utc{};
-        gmtime_r(&tiempo, &utc);
+        const std::tm utc = aUtc(std::chrono::system_clock::to_time_t(r.timestamp));
         f << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ") << ','
           << r.nodo << ',' << static_cast<int>(r.tipo) << ',' << r.hora << '\n';
     }

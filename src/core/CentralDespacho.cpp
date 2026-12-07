@@ -7,7 +7,6 @@
 #include "prediction/ModeloPrediccion.h"
 #include <algorithm>
 #include <chrono>
-#include <ctime>
 #include <iterator>
 #include <stdexcept>
 
@@ -267,10 +266,8 @@ std::vector<std::shared_ptr<Incidente>> CentralDespacho::getIncidentesPendientes
 }
 
 void CentralDespacho::registrarIncidenteAtendido(const Incidente& incidente) {
-    const auto ahora = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm horaUtc{};
-    gmtime_r(&ahora, &horaUtc);
-    m_historial.registrar(incidente.getNodoUbicacion(), incidente.getTipo(), horaUtc.tm_hour);
+    // horaActual() usa solo <chrono>: portable (gmtime_r no existe en Windows).
+    m_historial.registrar(incidente.getNodoUbicacion(), incidente.getTipo(), horaActual());
     notificar("incidente_atendido");
 }
 
