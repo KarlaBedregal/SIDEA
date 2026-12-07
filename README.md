@@ -12,11 +12,23 @@ Desarrollado en C++17 + Qt6 como proyecto de curso — Tecnología de Objetos, U
 
 SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un incidente (urgencia médica, incendio, accidente o robo), la central selecciona automáticamente la unidad más adecuada según la estrategia activa, la envía por la ruta óptima calculada con Dijkstra, y la unidad regresa a su base al terminar. Todo ocurre en hilos concurrentes; la interfaz se actualiza en tiempo real sin bloquear la lógica de despacho.
 
+**Entradas**
+- Incidentes generados por la ciudad simulada según la hora (`PatronDemanda`), o creados a mano con clic derecho.
+- La estrategia de despacho y la reubicación preventiva.
+- La configuración del escenario: flota, ritmo de incidentes, % en zonas calientes y semilla.
+- El historial guardado de sesiones anteriores.
+
+**Salidas**
+- Mapa animado con rutas, zonas de riesgo y panel de predicción.
+- Log de eventos.
+- Estadísticas (respuesta media en ticks, % de uso, respuesta por hora) y resumen exportable `.txt`.
+- `historial.csv` y CSV comparativos (`SIDEA_comparar`).
+
 ---
 
 ## Cómo usar
 
-1. Compila y ejecuta el proyecto (ver sección **Compilar**). En la ventana principal verás el mapa de Arequipa con los 20 nodos y las ocho unidades en sus bases.
+1. Compila y ejecuta el proyecto (ver sección **Compilar**). En la ventana principal verás el mapa de Arequipa con los 20 nodos y las ocho unidades en sus bases (la flota es configurable, ver punto 8).
 2. Elige la estrategia de despacho: **Más Cercana**, **Prioridad** o **Balance de Carga**.
 3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada tres ticks (configurable, ver punto 8). Las unidades salen animadas hacia el nodo del incidente. Arriba a la izquierda del mapa, el **panel de predicción** muestra la hora simulada (10 ticks = 1 hora; el día empieza a las 06:00), la próxima franja y las **3 zonas de mayor riesgo con su %** (porcentaje del riesgo total de los 20 distritos a esa hora). Abajo a la izquierda, una **leyenda** explica íconos y colores. El **log** usa la hora simulada y describe cada evento en lenguaje natural (p. ej. `Despacho: AMB-02 → Yura — Urgencia médica, Crítica`) y avisa cada cambio de franja.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia la simulación (reloj a las 06:00, unidades en sus bases, cola vacía) pero **conserva el historial aprendido** por la predicción.
@@ -155,6 +167,19 @@ Mapa base © [OpenStreetMap contributors](https://www.openstreetmap.org/copyrigh
 | **Factory Method** | `UnidadFactory`, `IncidenteFactory` | Crear unidades e incidentes polimórficos sin exponer los constructores concretos |
 | **State** | `EstadoLibre`, `EstadoEnRuta`, `EstadoAtendiendo`, `EstadoRegresando` | Cada estado encapsula el comportamiento de la unidad en ese ciclo |
 | **Singleton** | `CentralDespacho::instancia()` | Un único punto de acceso al estado global del sistema desde GUI y threads |
+| **Adapter** | `MainWindowObserver` | Adapta `IObserver` (C++ puro, llamado desde otros hilos) a un slot Qt encolado (`Qt::QueuedConnection`) en el hilo de la interfaz |
+| **Productor-consumidor** | `GeneradorIncidentes` → cola de `CentralDespacho` | El generador produce incidentes y el hilo consumidor de la central los despacha; se coordinan con `mutex` + `condition_variable` |
+
+### Concurrencia
+
+| Hilo | Qué hace | Sincronización |
+|---|---|---|
+| Interfaz (Qt) | Dibuja el mapa y las estadísticas con un `QTimer` | Recibe los eventos del Observer encolados, nunca toca la lógica directamente |
+| Generador (`GeneradorIncidentes`) | Avanza el reloj simulado y crea un incidente cada N ticks | `std::atomic` para el reloj; `condition_variable` para pausar/detener |
+| Consumidor de la central | Saca incidentes de la cola por prioridad y asigna unidad con la estrategia activa | `std::mutex` + `condition_variable` sobre la cola |
+| Uno por unidad (`SimuladorThread`) | Ejecuta `tick()`: el patrón State mueve la unidad por su ruta | `std::recursive_mutex` en cada `Unidad`; las notificaciones salen fuera del mutex para evitar interbloqueos |
+
+Pausar congela el reloj, el generador y las unidades (la interfaz sigue respondiendo); `Detener` y cerrar la ventana los terminan con `join()` (verificado: cerrar con la simulación corriendo tarda ~50 ms).
 
 ---
 
@@ -212,6 +237,29 @@ En PowerShell: `$env:QT_QPA_PLATFORM="offscreen"; ctest --test-dir build --outpu
 
 102 tests: 92 de lógica (core, estrategias, threading, predicción horaria, reloj, reubicación, pausa, datos de la vista y entrada personalizable: flota y bases automáticas, % en zonas calientes, semilla fija e historial persistente) y 10 de GUI en modo offscreen (incluye seleccionar una unidad con clic, crear un incidente con el menú del clic derecho, configurar el escenario y guardar/cargar el historial). CTest muestra 93 entradas porque los 10 de GUI corren dentro de un solo ejecutable (`SIDEA_gui_tests`). Los tests no leen ni modifican tu `historial.csv` real.
 
+### Ejecutables y herramientas
+
+| Programa | Para qué |
+|---|---|
+| `SIDEA` | La aplicación |
+| `SIDEA_comparar` | Compara estrategias con y sin predicción (CSV en `docs/`) |
+| `SIDEA_capturas` | Regenera las capturas de `docs/capturas/` |
+| `SIDEA_demo_estados` | Demo de consola del patrón State (ciclo de una unidad) |
+| `SIDEA_demo_cola` | Demo de consola del productor-consumidor |
+| `tools/verificar_cmake.ps1` | Windows: copia las fuentes a una ruta sin tildes, compila todo, corre los tests, la comparación y las capturas |
+| `tools/generar_mapa_osm.py` / `generar_iconos.py` | Regeneran el mapa de fondo y los íconos |
+
+El CI (`.github/workflows/ci.yml`) compila y corre los tests en Ubuntu en cada pull request a `develop` y `main`.
+
+---
+
+## Alcance y limitaciones
+
+- Los distritos calientes por franja son **ilustrativos**, no estadísticas oficiales. Las distancias de las aristas son kilómetros viales aproximados, puestos a mano.
+- No hay tráfico: cada tramo dura lo mismo sin importar la hora. Una unidad atiende un incidente a la vez.
+- La predicción es **estadística por frecuencias** (zona + franja horaria), no aprendizaje automático. Se valida contra el patrón conocido de la ciudad simulada.
+- Con semilla fija se repite la secuencia de incidentes, pero no necesariamente el despacho exacto, porque los hilos no se ejecutan siempre con el mismo timing. Las cifras comparativas salen de `SIDEA_comparar`, que es determinista.
+
 ---
 
 ## Estructura del proyecto
@@ -228,9 +276,13 @@ SIDEA/
 │   ├── gui/           # MainWindow, MapaWidget, PanelControl, EstadisticasWidget, LogPanel, DialogoEscenario
 │   ├── stats/         # Estadisticas
 │   └── prediction/    # HistorialIncidentes, ModeloPrediccion
-├── tests/             # Tests unitarios (GoogleTest)
+├── tests/             # Tests unitarios y de GUI (GoogleTest)
+├── examples/          # SIDEA_comparar, SIDEA_capturas y demos de consola
+├── tools/             # verificar_cmake.ps1, generar_mapa_osm.py, generar_iconos.py
 ├── docs/
 │   ├── UML/           # Diagramas PlantUML y SVG
-│   └── capturas/      # Capturas reales del ejecutable
+│   ├── capturas/      # Capturas reales del ejecutable
+│   ├── comparacion_*.csv  # Resultados de SIDEA_comparar
+│   └── VALIDACION_S3.md   # Registro de validación
 └── assets/            # Mapa OSM de Arequipa e íconos de unidades/incidentes
 ```
