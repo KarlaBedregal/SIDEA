@@ -1,0 +1,4 @@
+estrategia,semillas,respuesta_sin_prediccion,respuesta_con_prediccion,diferencia,mejora_en_semillas
+Mas cercana,20,2.958,2.683,-0.275,18
+Prioridad,20,3.229,3.018,-0.211,16
+Balance de carga,20,3.443,3.251,-0.192,13

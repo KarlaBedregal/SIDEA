@@ -18,6 +18,8 @@ public:
     void marcarIniciado();
     void marcarPausado();
     void marcarDetenido();
+    // Devuelve las opciones al estado de un escenario nuevo (sin emitir señales).
+    void reiniciarOpciones();
 
 signals:
     void iniciarPresionado();
@@ -26,6 +28,7 @@ signals:
     void estrategiaChanged(int index);
     void reubicacionChanged(bool activa);
     void reiniciarPresionado();
+    void configurarPresionado();  // abrir "Configurar escenario…"
 
 private:
     void configurarUI();
@@ -34,6 +37,7 @@ private:
     QPushButton* m_btnPausar = nullptr;
     QPushButton* m_btnDetener = nullptr;
     QPushButton* m_btnNuevo = nullptr;
+    QPushButton* m_btnConfigurar = nullptr;
     QComboBox* m_cbEstrategia = nullptr;
     QSpinBox* m_sbVelocidad = nullptr;
     QLabel* m_lblEstado = nullptr;

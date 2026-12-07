@@ -5,6 +5,8 @@
 #include "strategies/EstrategiaPrioridad.h"
 #include "strategies/EstrategiaBalanceCarga.h"
 #include "core/Ambulancia.h"
+#include "core/Bombero.h"
+#include "core/Serenazgo.h"
 #include "core/Incidente.h"
 #include "core/CentralDespacho.h"
 #include "core/states/EstadoEnRuta.h"
@@ -50,6 +52,43 @@ TEST_F(EstrategiaTest, PrioridadDevuelveUnidadLibre) {
     auto elegida = ep.seleccionar(unidades, *inc);
     EXPECT_NE(elegida, nullptr);
     EXPECT_TRUE(elegida->estaLibre());
+}
+
+// Urgente → la más cercana aunque haya trabajado más; leve → la menos usada aunque esté lejos.
+TEST_F(EstrategiaTest, PrioridadUrgenteVaALaMasCercanaYLeveALaMenosUsada) {
+    // u1 (Yanahuara, cerca del Centro) atiende un caso completo antes.
+    ASSERT_TRUE(u1->asignarIncidente(std::make_shared<Incidente>(
+        90, TipoIncidente::URGENCIA_MEDICA, 4, PrioridadIncidente::CRITICA)));
+    for (int i = 0; i < 50 && !(u1->estaLibre() && u1->getIncidentesAtendidos() == 1); ++i) u1->tick();
+    ASSERT_EQ(u1->getIncidentesAtendidos(), 1);
+    ASSERT_EQ(u1->getNodoActual(), 4);
+
+    EstrategiaPrioridad ep;
+    const Incidente urgente(2, TipoIncidente::URGENCIA_MEDICA, 0, PrioridadIncidente::CRITICA);
+    const Incidente leve(3, TipoIncidente::URGENCIA_MEDICA, 0, PrioridadIncidente::BAJA);
+    EXPECT_EQ(ep.seleccionar(unidades, urgente), u1);
+    EXPECT_EQ(ep.seleccionar(unidades, leve), u2);
+    // Con la misma carga, el caso leve también desempata por cercanía.
+    EXPECT_EQ(ep.seleccionar({u1}, leve), u1);
+}
+
+TEST(UnidadCompatibilidadTest, CadaSubclaseDeclaraQueAtiende) {
+    const Ambulancia amb(1, "A", 0);
+    const Bombero bom(2, "B", 0);
+    const Serenazgo ser(3, "S", 0);
+    auto caso = [](TipoIncidente tipo) { return Incidente(1, tipo, 0, PrioridadIncidente::ALTA); };
+    EXPECT_TRUE(amb.puedeAtender(caso(TipoIncidente::URGENCIA_MEDICA)));
+    EXPECT_FALSE(amb.puedeAtender(caso(TipoIncidente::ROBO)));
+    EXPECT_TRUE(bom.puedeAtender(caso(TipoIncidente::INCENDIO)));
+    EXPECT_TRUE(bom.puedeAtender(caso(TipoIncidente::ACCIDENTE)));
+    EXPECT_FALSE(bom.puedeAtender(caso(TipoIncidente::URGENCIA_MEDICA)));
+    EXPECT_TRUE(ser.puedeAtender(caso(TipoIncidente::ROBO)));
+    EXPECT_FALSE(ser.puedeAtender(caso(TipoIncidente::INCENDIO)));
+}
+
+TEST(MapaCompartidoTest, TodasLasPartesUsanLaMismaInstancia) {
+    EXPECT_EQ(&MapaArequipa::compartido(), &MapaArequipa::compartido());
+    EXPECT_EQ(MapaArequipa::compartido().totalNodos(), 20);
 }
 
 TEST_F(EstrategiaTest, BalanceCargaDevuelveUnidadConMenorCarga) {

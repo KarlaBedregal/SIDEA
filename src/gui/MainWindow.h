@@ -2,6 +2,7 @@
 #include <QMainWindow>
 #include <QTimer>
 #include <memory>
+#include "core/ConfiguracionEscenario.h"
 
 class MapaWidget;
 class PanelControl;
@@ -22,6 +23,15 @@ public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow();
 
+    // Aplica flota/demanda/semilla y reinicia el escenario (lo usa el diálogo; público para tests).
+    void aplicarConfiguracion(const ConfiguracionEscenario& config);
+    const ConfiguracionEscenario& configuracion() const { return m_config; }
+
+    // Historial persistente (B5): se carga al abrir y se guarda al cerrar en AppDataLocation.
+    // Los tests y SIDEA_capturas lo desactivan para no tocar el historial real de la usuaria.
+    static void setPersistenciaHistorial(bool activa) { s_persistirHistorial = activa; }
+    static QString rutaHistorial();
+
 private slots:
     void onIniciarSimulacion();
     void onPausarSimulacion();
@@ -29,6 +39,8 @@ private slots:
     void onEstrategiaChanged(int index);
     void onTickSimulacion();
     void onEventoDespacho(QString evento);
+    // Incidente creado por la usuaria con clic derecho en el mapa (Fase B1).
+    void onIncidenteManual(int nodo, int tipo, int prioridad);
 
 private:
     void configurarUI();
@@ -45,6 +57,14 @@ private:
     std::shared_ptr<IObserver> m_observer;
 
     std::unique_ptr<GeneradorIncidentes> m_generador;
+    // Ids de incidentes manuales: rango propio para no chocar con los del generador (0, 1, 2…).
+    static constexpr int ID_MANUAL_INICIAL = 1000000;
+    int m_siguienteIdManual = ID_MANUAL_INICIAL;
+    ConfiguracionEscenario m_config;  // por defecto: la flota y la demanda originales
+    void reiniciarEscenario();
+    static inline bool s_persistirHistorial = true;
+    void abrirConfiguracion();
+    int m_ultimaFranja = -1;  // para avisar en el log cuando cambia la franja horaria
     QTimer* m_timerSimulacion = nullptr;
     bool m_simulacionIniciada = false;
     bool m_simulacionPausada = false;

@@ -3,16 +3,25 @@
 #include "graph/MapaArequipa.h"
 #include <algorithm>
 
+namespace {
+constexpr double PESO_ZONA = 0.1;    // respaldo si la franja aún no tiene datos
+constexpr double PESO_FRANJA = 0.9;  // elegido midiendo 200 semillas: ver DECISIONS.md
+}
+
 ModeloPrediccion::ModeloPrediccion(const HistorialIncidentes& historial, const MapaArequipa& mapa)
     : m_historial(historial), m_mapa(mapa) {}
 
 double ModeloPrediccion::calcularProbabilidad(int nodo, int hora) const {
     int total = static_cast<int>(m_historial.todos().size());
     if (total == 0) return 0.0;
-    double freqZona = m_historial.frecuenciaPorZona(nodo);
-    double freqHora = m_historial.frecuenciaPorHora(nodo, hora);
-    // modelo simple: combina frecuencia global por zona y por hora
-    return (0.6 * freqZona / total) + (0.4 * freqHora / std::max(total, 1));
+    const double freqZona = m_historial.frecuenciaPorZona(nodo);
+    // Ventana de ±1 h: con pocos incidentes por hora, la hora exacta da conteos de 0/1 (ruido).
+    double freqFranja = 0.0;
+    for (int d = -1; d <= 1; ++d)
+        freqFranja += m_historial.frecuenciaPorHora(nodo, ((hora + d) % 24 + 24) % 24);
+    // Pesa más la franja horaria para que el riesgo siga a la hora del día. Si todo el
+    // historial es de la misma hora, ambos términos coinciden y el orden es el de la zona.
+    return (PESO_ZONA * freqZona + PESO_FRANJA * freqFranja) / total;
 }
 
 PrediccionZona ModeloPrediccion::zonaMasRiesgosa(int horaActual) const {

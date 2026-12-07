@@ -25,8 +25,13 @@ public:
     std::size_t capacidad() const;
     void limpiar();
     void exportarCSV(const std::string& ruta) const;
+    // Contraparte de exportarCSV (persistencia entre sesiones, Fase B5). Agrega los registros
+    // válidos al final (respeta la capacidad: quedan los más recientes) e ignora líneas dañadas.
+    // Devuelve cuántos cargó; si el archivo no existe devuelve 0 (primera ejecución).
+    std::size_t importarCSV(const std::string& ruta);
 
 private:
+    void agregarSinBloqueo(const RegistroHistorial& registro);  // requiere m_mutex tomado
     const std::size_t m_capacidad;
     mutable std::mutex m_mutex;
     std::vector<RegistroHistorial> m_registros;

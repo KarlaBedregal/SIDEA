@@ -20,7 +20,7 @@ std::vector<int> rutaEntre(const MapaArequipa& mapa, int origen, int destino) {
 Unidad::~Unidad() = default;
 
 Unidad::Unidad(int id, std::string nombre, int nodoBase)
-    : m_mapa(std::make_unique<MapaArequipa>()),
+    : m_mapa(&MapaArequipa::compartido()),
       m_id(id), m_nombre(std::move(nombre)), m_nodoBase(nodoBase), m_nodoActual(nodoBase),
       m_estado(std::make_unique<EstadoLibre>()) {}
 
@@ -37,6 +37,8 @@ void Unidad::tick() {
     {
         std::lock_guard<std::recursive_mutex> lock(m_mutex);
         const bool estabaLibre = estaLibre();
+        ++m_ticksTotales;
+        if (!estabaLibre) ++m_ticksOcupados;  // reubicación preventiva cuenta como libre
         m_enTick = true;
         try {
             if (m_estado) m_estado->manejar(*this);
@@ -50,7 +52,9 @@ void Unidad::tick() {
         acabaDeLiberarse = !estabaLibre && estaLibre();
     }
     // La central puede tomar su propio mutex: avisar después de soltar el de Unidad.
-    if (acabaDeLiberarse) CentralDespacho::instancia().notificarUnidadLibre();
+    if (acabaDeLiberarse)
+        CentralDespacho::instancia().notificarUnidadLibre(
+            getNombre() + " disponible en " + m_mapa->nombreZona(getNodoActual()));
 }
 
 void Unidad::avanzarNodo(int nodo) {
@@ -78,9 +82,21 @@ double Unidad::getTiempoOcupado() const {
     return m_tiempoOcupado;
 }
 
+double Unidad::getPorcentajeUso() const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    return m_ticksTotales ? 100.0 * static_cast<double>(m_ticksOcupados) / m_ticksTotales : 0.0;
+}
+
 bool Unidad::estaLibre() const {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return m_estado && m_estado->nombre() == "Libre" && !m_incidenteActual;
+}
+
+std::vector<int> Unidad::getRutaRestante() const {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::vector<int> restante{m_nodoActual};
+    for (std::size_t i = m_indiceRuta; i < m_ruta.size(); ++i) restante.push_back(m_ruta[i]);
+    return restante;
 }
 
 std::string Unidad::getEstadoNombre() const {
@@ -123,17 +139,6 @@ void Unidad::cancelarReubicacion() {
     m_reubicando = false;
     m_ruta.clear();
     m_indiceRuta = 0;
-}
-
-bool Unidad::puedeAtender(const Incidente& inc) const {
-    const auto tipo = getTipoUnidad();
-    switch (inc.getTipo()) {
-        case TipoIncidente::URGENCIA_MEDICA: return tipo == "Ambulancia";
-        case TipoIncidente::INCENDIO:
-        case TipoIncidente::ACCIDENTE: return tipo == "Bombero";
-        case TipoIncidente::ROBO: return tipo == "Serenazgo";
-    }
-    return false;
 }
 
 bool Unidad::prepararRuta(int destino) {

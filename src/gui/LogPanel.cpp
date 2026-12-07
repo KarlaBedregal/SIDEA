@@ -24,7 +24,7 @@ void LogPanel::configurarUI() {
         "QListWidget::item:selected { background: #1f2937; }");
     m_lista->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_lista->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_lista->setWordWrap(false);
+    m_lista->setWordWrap(true);  // una línea larga pasa al renglón siguiente en vez de cortarse
     m_lista->setFocusPolicy(Qt::NoFocus);
 
     gbLayout->addWidget(m_lista);
@@ -32,10 +32,12 @@ void LogPanel::configurarUI() {
 }
 
 void LogPanel::agregarEvento(const QString& texto, const QString& tipo) {
-    const QString hora = QDateTime::currentDateTime().toString("hh:mm:ss");
+    const QString hora = m_fuenteHora ? m_fuenteHora()
+                                      : QDateTime::currentDateTime().toString("hh:mm:ss");
     const QString linea = QStringLiteral("[%1] %2").arg(hora, texto);
 
     auto* item = new QListWidgetItem(linea, m_lista);
+    item->setToolTip(linea);
 
     if (tipo == "incidente")
         item->setForeground(QColor("#FF8C00"));

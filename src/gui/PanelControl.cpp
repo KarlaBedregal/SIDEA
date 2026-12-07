@@ -2,6 +2,7 @@
 #include <QCheckBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 PanelControl::PanelControl(QWidget* parent) : QWidget(parent) {
@@ -51,11 +52,17 @@ void PanelControl::configurarUI() {
 
     m_btnNuevo = new QPushButton("Nuevo escenario", this);
     m_btnNuevo->setObjectName("nuevoEscenario");
+    m_btnConfigurar = new QPushButton("Configurar escenario…", this);
+    m_btnConfigurar->setObjectName("configurarEscenario");
+    m_btnConfigurar->setToolTip("Flota, ritmo de incidentes, % en zonas calientes y semilla");
 
     simLayout->addWidget(m_lblEstado);
     simLayout->addLayout(velLayout);
     simLayout->addLayout(btnLayout);
-    simLayout->addWidget(m_btnNuevo);
+    auto* escenarioLayout = new QHBoxLayout();
+    escenarioLayout->addWidget(m_btnNuevo);
+    escenarioLayout->addWidget(m_btnConfigurar);
+    simLayout->addLayout(escenarioLayout);
 
     auto* gbEstrategia = new QGroupBox("Estrategia de Despacho", this);
     auto* estLayout = new QVBoxLayout(gbEstrategia);
@@ -80,6 +87,7 @@ void PanelControl::configurarUI() {
     connect(m_btnPausar,  &QPushButton::clicked, this, &PanelControl::pausarPresionado);
     connect(m_btnDetener, &QPushButton::clicked, this, &PanelControl::detenerPresionado);
     connect(m_btnNuevo,   &QPushButton::clicked, this, &PanelControl::reiniciarPresionado);
+    connect(m_btnConfigurar, &QPushButton::clicked, this, &PanelControl::configurarPresionado);
     connect(m_cbEstrategia, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &PanelControl::estrategiaChanged);
     connect(m_cbPrediccion, &QCheckBox::toggled, this, &PanelControl::reubicacionChanged);
@@ -110,6 +118,12 @@ void PanelControl::marcarDetenido() {
     m_btnDetener->setEnabled(false);
     m_lblEstado->setText("Estado: Detenido");
     m_lblEstado->setStyleSheet("font-weight:bold;color:#c0392b;font-size:13px;");
+}
+
+void PanelControl::reiniciarOpciones() {
+    // QSignalBlocker: la central ya está reiniciada; no hace falta reenviarle el cambio.
+    const QSignalBlocker bloqueo(m_cbPrediccion);
+    m_cbPrediccion->setChecked(false);
 }
 
 int PanelControl::estrategiaSeleccionada() const {

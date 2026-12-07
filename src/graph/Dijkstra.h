@@ -2,8 +2,8 @@
 #include <unordered_map>
 #include <vector>
 #include <limits>
-#include <queue>
 #include <algorithm>
+#include "ColaPrioridad.h"
 #include "Grafo.h"
 
 struct ResultadoDijkstra {
@@ -39,8 +39,9 @@ ResultadoDijkstra dijkstra(const Grafo<T>& grafo, int origen) {
     constexpr double INF = std::numeric_limits<double>::infinity();
     ResultadoDijkstra resultado;
 
+    // Min-heap propio del proyecto (ColaPrioridad<T>): con std::less, la menor distancia sale primero.
     using Par = std::pair<double, int>;
-    std::priority_queue<Par, std::vector<Par>, std::greater<Par>> pq;
+    ColaPrioridad<Par> pq;
 
     for (int nodo : grafo.nodos()) {
         resultado.distancias[nodo] = INF;
@@ -50,8 +51,8 @@ ResultadoDijkstra dijkstra(const Grafo<T>& grafo, int origen) {
     resultado.distancias[origen] = 0.0;
     pq.push({0.0, origen});
 
-    while (!pq.empty()) {
-        auto [dist, u] = pq.top(); pq.pop();
+    while (!pq.estaVacia()) {
+        const auto [dist, u] = pq.pop();
         if (dist > resultado.distancias[u]) continue;
 
         for (const auto& arista : grafo.vecinos(u)) {

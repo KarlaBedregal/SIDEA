@@ -146,3 +146,17 @@ TEST(UnidadTest, FactoryIncidenteAleatorioNodoDentroRango) {
         EXPECT_LE(inc->getNodoUbicacion(), nodoMax);
     }
 }
+
+TEST(UnidadUsoTest, PorcentajeDeUsoSeMideEnTicksOcupados) {
+    Ambulancia unidad(1, "AMB", 0);
+    EXPECT_DOUBLE_EQ(unidad.getPorcentajeUso(), 0.0);  // sin ticks no divide por cero
+    for (int i = 0; i < 4; ++i) unidad.tick();          // 4 ticks libre
+    EXPECT_DOUBLE_EQ(unidad.getPorcentajeUso(), 0.0);
+    // Incidente crítico en su propio nodo: Libre→EnRuta→Atendiendo→Regresando→Libre = 4 ticks ocupada.
+    ASSERT_TRUE(unidad.asignarIncidente(std::make_shared<Incidente>(
+        1, TipoIncidente::URGENCIA_MEDICA, 0, PrioridadIncidente::CRITICA)));
+    int ticksOcupada = 0;
+    while (!unidad.estaLibre() && ticksOcupada < 20) { unidad.tick(); ++ticksOcupada; }
+    ASSERT_EQ(ticksOcupada, 4);
+    EXPECT_DOUBLE_EQ(unidad.getPorcentajeUso(), 50.0);  // 4 ocupados de 8 totales
+}
