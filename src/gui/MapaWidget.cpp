@@ -4,6 +4,7 @@
 #include "core/Incidente.h"
 #include <QFile>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPainter>
 #include <QColor>
 #include <QFontMetricsF>
@@ -77,11 +78,70 @@ MapaWidget::Transform MapaWidget::calcTransform() const {
         maxY = std::max(maxY, (qreal)pos.y);
     }
     const QRectF area = QRectF(contentsRect()).adjusted(32, 32, -32, -32);
-    const qreal escala = (area.width() > 0 && area.height() > 0)
+    const qreal escalaBase = (area.width() > 0 && area.height() > 0)
         ? std::min(area.width() / std::max(maxX - minX, 1.0),
                    area.height() / std::max(maxY - minY, 1.0))
         : 1.0;
-    return { escala, (minX + maxX) / 2.0, (minY + maxY) / 2.0, area };
+    // El zoom multiplica la escala "encajar todo"; el desplazamiento se suma en píxeles.
+    return { escalaBase * m_zoom, (minX + maxX) / 2.0, (minY + maxY) / 2.0, area, m_pan };
+}
+
+QPointF MapaWidget::grafoAPixel(const QPointF& punto, const Transform& t) {
+    return { t.area.center().x() + (punto.x() - t.cx) * t.escala + t.pan.x(),
+             t.area.center().y() + (punto.y() - t.cy) * t.escala + t.pan.y() };
+}
+
+void MapaWidget::restablecerVista() {
+    m_zoom = 1.0;
+    m_pan = {0.0, 0.0};
+    actualizar();
+}
+
+// Con zoom z el contenido mide z veces el área: solo se permite mover hasta su borde.
+void MapaWidget::limitarDesplazamiento() {
+    const QRectF area = QRectF(contentsRect()).adjusted(32, 32, -32, -32);
+    const qreal maxX = area.width() * (m_zoom - 1.0) / 2.0;
+    const qreal maxY = area.height() * (m_zoom - 1.0) / 2.0;
+    m_pan.setX(std::clamp(m_pan.x(), -maxX, maxX));
+    m_pan.setY(std::clamp(m_pan.y(), -maxY, maxY));
+}
+
+void MapaWidget::wheelEvent(QWheelEvent* event) {
+    const qreal pasos = event->angleDelta().y() / 120.0;   // 1 paso de rueda = 120
+    if (pasos == 0.0) { event->ignore(); return; }
+    const qreal zoomNuevo = std::clamp(m_zoom * std::pow(1.25, pasos), ZOOM_MIN, ZOOM_MAX);
+    if (zoomNuevo == m_zoom) { event->accept(); return; }
+    // Zoom anclado al cursor: el punto bajo el mouse no se mueve.
+    // pixel = C + (g - c)·s·z + pan  ⇒  pan' = pixel - C - (pixel - C - pan)·(z'/z)
+    const QPointF C = QRectF(contentsRect()).adjusted(32, 32, -32, -32).center();
+    const QPointF cursor = event->position();
+    m_pan = cursor - C - (cursor - C - m_pan) * (zoomNuevo / m_zoom);
+    m_zoom = zoomNuevo;
+    limitarDesplazamiento();
+    actualizar();
+    event->accept();
+}
+
+void MapaWidget::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_zoom > ZOOM_MIN) {
+        m_arrastrando = true;
+        m_ultimoArrastre = event->position();
+        setCursor(Qt::ClosedHandCursor);
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void MapaWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_arrastrando) {
+        m_arrastrando = false;
+        unsetCursor();
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void MapaWidget::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) restablecerVista();
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void MapaWidget::setUnidades(const std::vector<std::shared_ptr<Unidad>>& unidades) {
@@ -124,11 +184,20 @@ void MapaWidget::paintEvent(QPaintEvent*) {
     dibujarGrafo(p);
     dibujarIncidentes(p);
     dibujarUnidades(p);
+    dibujarAyudaVista(p);
 }
 
 QSize MapaWidget::sizeHint() const { return {900, 650}; }
 
 void MapaWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (m_arrastrando) {
+        m_pan += event->position() - m_ultimoArrastre;
+        m_ultimoArrastre = event->position();
+        limitarDesplazamiento();
+        actualizar();
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
     int nodoCercano = -1;
     qreal menorDistancia = 14.0;
     const QPointF cursor = event->position();
@@ -157,10 +226,7 @@ QPointF MapaWidget::nodoAPixel(int nodo) const {
     const auto pos = m_mapa.posicion(nodo);
     const auto t = calcTransform();
     if (t.area.width() <= 0 || t.area.height() <= 0) return t.area.center();
-    return {
-        t.area.center().x() + ((qreal)pos.x - t.cx) * t.escala,
-        t.area.center().y() + ((qreal)pos.y - t.cy) * t.escala
-    };
+    return grafoAPixel({pos.x, pos.y}, t);
 }
 
 void MapaWidget::dibujarFondo(QPainter& p) {
@@ -168,18 +234,33 @@ void MapaWidget::dibujarFondo(QPainter& p) {
     const auto t = calcTransform();
     if (t.area.width() <= 0 || t.area.height() <= 0) return;
 
-    auto toWidget = [&](QPointF gp) -> QPointF {
-        return { t.area.center().x() + (gp.x() - t.cx) * t.escala,
-                 t.area.center().y() + (gp.y() - t.cy) * t.escala };
-    };
+    // Misma transformación que los nodos: el fondo acompaña el zoom y el desplazamiento.
+    const QRectF dest(grafoAPixel(m_bboxFondo.topLeft(), t),
+                      grafoAPixel(m_bboxFondo.bottomRight(), t));
 
-    const QPointF wTL = toWidget(m_bboxFondo.topLeft());
-    const QPointF wBR = toWidget(m_bboxFondo.bottomRight());
-    const QRectF dest(wTL, wBR);
-
+    p.save();
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.setOpacity(0.70);
-    p.drawPixmap(dest.toRect(), m_mapaFondo);
-    p.setOpacity(1.0);
+    p.drawPixmap(dest, m_mapaFondo, QRectF(m_mapaFondo.rect()));
+    p.restore();
+}
+
+void MapaWidget::dibujarAyudaVista(QPainter& p) {
+    p.save();
+    QFont f(QStringLiteral("Sans Serif"), 8);
+    p.setFont(f);
+    const QString texto = m_zoom > ZOOM_MIN
+        ? QStringLiteral("Zoom %1× · arrastrar: mover · doble clic: restablecer").arg(m_zoom, 0, 'f', 1)
+        : QStringLiteral("Rueda del mouse: zoom");
+    const QFontMetricsF metricas(f);
+    const QRectF caja(contentsRect().left() + 6, contentsRect().bottom() - 24,
+                      metricas.horizontalAdvance(texto) + 12, 18);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 255, 255, 200));
+    p.drawRoundedRect(caja, 3, 3);
+    p.setPen(QColor("#17324D"));
+    p.drawText(caja, Qt::AlignCenter, texto);
+    p.restore();
 }
 
 void MapaWidget::dibujarGrafo(QPainter& p) {

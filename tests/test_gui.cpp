@@ -6,6 +6,8 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QThread>
+#include <QMouseEvent>
+#include <QWheelEvent>
 #include "core/Ambulancia.h"
 #include "gui/MapaWidget.h"
 #include "gui/MainWindow.h"
@@ -62,6 +64,56 @@ TEST(MapaGuiTest, MovimientoInterpoladoYRetiradaDeUnidades) {
     EXPECT_NE(llegada, intermedio);
     widget.setUnidades({});
     EXPECT_NE(widget.grab().toImage(), llegada);
+}
+
+namespace {
+void rueda(QWidget& w, QPointF pos, int delta) {
+    QWheelEvent ev(pos, pos, QPoint(), QPoint(0, delta), Qt::NoButton, Qt::NoModifier,
+                   Qt::NoScrollPhase, false);
+    QApplication::sendEvent(&w, &ev);
+}
+void raton(QWidget& w, QEvent::Type tipo, QPointF pos, Qt::MouseButton boton, Qt::MouseButtons botones) {
+    QMouseEvent ev(tipo, pos, pos, boton, botones, Qt::NoModifier);
+    QApplication::sendEvent(&w, &ev);
+}
+}
+
+TEST(MapaGuiTest, ZoomAncladoAlCursorArrastreYRestablecer) {
+    MapaArequipa mapa;
+    MapaWidget widget(mapa);
+    widget.resize(900, 650);                 // área útil: centro en (450, 325)
+    const auto inicial = widget.grab().toImage();
+
+    rueda(widget, {450, 325}, -120);         // alejar en 1× no hace nada
+    EXPECT_DOUBLE_EQ(widget.zoom(), 1.0);
+
+    // Acercar 1 paso en (600,400): el punto bajo el cursor queda fijo ⇒ pan = (P - C)·(1 - z)
+    rueda(widget, {600, 400}, 120);
+    EXPECT_DOUBLE_EQ(widget.zoom(), 1.25);
+    EXPECT_NEAR(widget.desplazamiento().x(), 150 * (1 - 1.25), 1e-9);
+    EXPECT_NEAR(widget.desplazamiento().y(), 75 * (1 - 1.25), 1e-9);
+    EXPECT_NE(widget.grab().toImage(), inicial);
+
+    for (int i = 0; i < 20; ++i) rueda(widget, {450, 325}, 120);
+    EXPECT_DOUBLE_EQ(widget.zoom(), MapaWidget::ZOOM_MAX);
+
+    const QPointF antes = widget.desplazamiento();
+    raton(widget, QEvent::MouseButtonPress, {450, 325}, Qt::LeftButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseMove, {500, 350}, Qt::NoButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseButtonRelease, {500, 350}, Qt::LeftButton, Qt::NoButton);
+    EXPECT_NEAR(widget.desplazamiento().x() - antes.x(), 50.0, 1e-9);
+    EXPECT_NEAR(widget.desplazamiento().y() - antes.y(), 25.0, 1e-9);
+
+    // El arrastre no puede sacar el mapa de la vista.
+    raton(widget, QEvent::MouseButtonPress, {450, 325}, Qt::LeftButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseMove, {5000, 5000}, Qt::NoButton, Qt::LeftButton);
+    raton(widget, QEvent::MouseButtonRelease, {5000, 5000}, Qt::LeftButton, Qt::NoButton);
+    EXPECT_LE(widget.desplazamiento().x(), 836 * (MapaWidget::ZOOM_MAX - 1) / 2 + 1e-9);
+
+    raton(widget, QEvent::MouseButtonDblClick, {450, 325}, Qt::LeftButton, Qt::LeftButton);
+    EXPECT_DOUBLE_EQ(widget.zoom(), 1.0);
+    EXPECT_EQ(widget.desplazamiento(), QPointF(0, 0));
+    EXPECT_EQ(widget.grab().toImage(), inicial);
 }
 
 TEST(MainWindowGuiTest, InicioPausaReanudacionToggleYReinicio) {

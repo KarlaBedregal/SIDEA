@@ -12,6 +12,7 @@ class MapaArequipa;
 class Unidad;
 class Incidente;
 class QMouseEvent;
+class QWheelEvent;
 class QPaintEvent;
 class QPainter;
 class QPointF;
@@ -30,9 +31,21 @@ public:
     void setDuracionMovimiento(int ms);
     void actualizar();
 
+    // Vista dinámica: rueda = zoom anclado al cursor, arrastrar = mover, doble clic = restablecer.
+    qreal zoom() const { return m_zoom; }
+    QPointF desplazamiento() const { return m_pan; }
+    void restablecerVista();
+
+    static constexpr qreal ZOOM_MIN = 1.0;
+    static constexpr qreal ZOOM_MAX = 4.0;  // más allá se pixela la imagen de fondo
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
     QSize sizeHint() const override;
 
 private:
@@ -46,12 +59,16 @@ private:
     void dibujarGrafo(QPainter& p);
     void dibujarUnidades(QPainter& p);
     void dibujarIncidentes(QPainter& p);
+    void dibujarAyudaVista(QPainter& p);
     void avanzarAnimacion();
+    void limitarDesplazamiento();
     QPointF nodoAPixel(int nodo) const;
     // Ícono PNG de :/icons/<nombre>.png, cargado una sola vez (caché).
     const QPixmap& icono(const QString& nombre) const;
-    struct Transform { qreal escala, cx, cy; QRectF area; };
+    struct Transform { qreal escala, cx, cy; QRectF area; QPointF pan; };
     Transform calcTransform() const;
+    // Coordenadas del grafo (x,y de MapaArequipa) → píxeles del widget, con zoom y desplazamiento.
+    static QPointF grafoAPixel(const QPointF& punto, const Transform& t);
 
     const MapaArequipa& m_mapa;
     std::vector<std::shared_ptr<Unidad>> m_unidades;
@@ -61,6 +78,10 @@ private:
     QTimer* m_timerAnimacion = nullptr;
     int m_nodoSobrevolado = -1;
     int m_duracionMovimientoMs = 200;
+    qreal m_zoom = 1.0;
+    QPointF m_pan{0.0, 0.0};          // desplazamiento en píxeles
+    bool m_arrastrando = false;
+    QPointF m_ultimoArrastre;
 
     mutable QHash<QString, QPixmap> m_iconos;
     QPixmap m_mapaFondo;

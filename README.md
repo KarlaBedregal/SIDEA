@@ -21,7 +21,8 @@ SIDEA simula la central de despacho de emergencias de Arequipa. Cuando llega un 
 3. Ajusta la velocidad del tick (100–5000 ms) y pulsa **Iniciar**. Se genera un incidente nuevo cada dos ticks. Las unidades salen animadas hacia el nodo del incidente.
 4. **Pausar** detiene la generación y el movimiento conservando el estado. **Reanudar** continúa. **Detener** limpia los hilos pero conserva el escenario. **Nuevo escenario** reinicia todo desde cero.
 5. Activa **Reubicación preventiva** para cubrir las dos zonas de mayor riesgo histórico: a cada una se envía, como máximo, la unidad libre más cercana de cada tipo (ambulancia, bombero, serenazgo); las demás permanecen en su base para no dejar la ciudad sin cobertura. El despacho de un incidente tiene prioridad sobre la reubicación.
-6. El panel de estadísticas muestra incidentes atendidos por unidad y la comparación entre estrategias. Puedes exportar los resultados en CSV.
+6. El mapa es interactivo: **rueda del mouse** para acercar/alejar (hasta 4×, anclado al cursor), **arrastrar** para moverse cuando hay zoom y **doble clic** para volver a la vista completa. Al pasar el mouse sobre un nodo se muestra el nombre de la zona.
+7. El panel de estadísticas muestra incidentes atendidos por unidad y la comparación entre estrategias. Puedes exportar los resultados en CSV.
 
 ---
 
