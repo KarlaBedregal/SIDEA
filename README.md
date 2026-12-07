@@ -32,15 +32,25 @@ Mapa georreferenciado con los cuatro tipos de incidente pendientes y las ocho un
 
 ![Incidentes pendientes y ocho unidades en sus bases](docs/capturas/incidentes.png)
 
+Despacho en curso: tres pasos después, las unidades asignadas avanzan por la ruta de Dijkstra hacia los incidentes:
+
+![Unidades en camino hacia los incidentes](docs/capturas/despacho.png)
+
 Después de atender ocho incidentes con la reubicación preventiva activada: una unidad de cada tipo cubre cada una de las dos zonas de mayor riesgo (dibujadas en abanico) y el panel muestra el tiempo de respuesta y el % de uso:
 
 ![Reubicación preventiva y estadísticas tras atender incidentes](docs/capturas/comparacion.png)
 
-Para regenerar las capturas:
+Zoom 3.8× con la rueda del mouse sobre el centro: cada nodo cae sobre su distrito en el mapa de OpenStreetMap:
+
+![Zoom sobre el centro de Arequipa](docs/capturas/zoom.png)
+
+Para regenerar las cuatro capturas (el segundo argumento, opcional, es una fuente TTF para el modo offscreen):
 
 ```bash
-QT_QPA_PLATFORM=offscreen ./build/SIDEA_capturas docs/capturas
+QT_QPA_PLATFORM=offscreen ./build/SIDEA_capturas docs/capturas /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 ```
+
+En Windows: `$env:QT_QPA_PLATFORM="offscreen"; .\build\SIDEA_capturas.exe docs\capturas C:/Windows/Fonts/arial.ttf`.
 
 ---
 

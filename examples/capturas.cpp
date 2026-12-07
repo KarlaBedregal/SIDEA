@@ -4,7 +4,9 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QTimer>
+#include <QWheelEvent>
 #include "gui/MainWindow.h"
+#include "gui/MapaWidget.h"
 #include "core/CentralDespacho.h"
 #include "core/Incidente.h"
 #include "core/Unidad.h"
@@ -32,24 +34,39 @@ int main(int argc, char** argv) {
         central.recibirIncidente(std::make_shared<Incidente>(1000 + i,
             static_cast<TipoIncidente>(i), i + 10, PrioridadIncidente::ALTA));
     bool correcto = true;
-    QTimer::singleShot(150, [&] {
-        correcto &= window.grab().save(destino + "/incidentes.png");
-        // Primer ciclo sin prevención, avanzando el mismo motor de estados.
-        for (int paso = 0; paso < 60; ++paso) {
+    const auto avanzar = [&](int pasos) {
+        for (int paso = 0; paso < pasos; ++paso) {
             central.procesarCola();
             for (const auto& unidad : central.getUnidades()) unidad->tick();
         }
+    };
+    QTimer::singleShot(150, [&] {
+        correcto &= window.grab().save(destino + "/incidentes.png");
+        // Primer ciclo sin prevención, avanzando el mismo motor de estados.
+        // Tras 3 pasos las unidades van en camino: captura del despacho en curso.
+        avanzar(3);
+        QMetaObject::invokeMethod(&window, "onTickSimulacion", Qt::DirectConnection);
+    });
+    QTimer::singleShot(900, [&] {
+        correcto &= window.grab().save(destino + "/despacho.png");
+        avanzar(57);
         window.findChild<QCheckBox*>("reubicacionPreventiva")->setChecked(true);
         for (int i = 0; i < 4; ++i)
             central.recibirIncidente(std::make_shared<Incidente>(2000 + i,
                 static_cast<TipoIncidente>(i), i + 10, PrioridadIncidente::ALTA));
-        for (int paso = 0; paso < 60; ++paso) {
-            central.procesarCola();
-            for (const auto& unidad : central.getUnidades()) unidad->tick();
-        }
+        avanzar(60);
         QMetaObject::invokeMethod(&window, "onTickSimulacion", Qt::DirectConnection);
         QTimer::singleShot(700, [&] {
             correcto &= window.grab().save(destino + "/comparacion.png");
+            // Zoom 3.8× (6 pasos de rueda) anclado cerca del Centro Histórico.
+            auto* mapa = window.findChild<MapaWidget*>();
+            const QPointF cursor(459, 386);
+            for (int i = 0; i < 6; ++i) {
+                QWheelEvent rueda(cursor, mapa->mapToGlobal(cursor), QPoint(), QPoint(0, 120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(mapa, &rueda);
+            }
+            correcto &= window.grab().save(destino + "/zoom.png");
             app.exit(correcto ? 0 : 1);
         });
     });
